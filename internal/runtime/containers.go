@@ -16,7 +16,6 @@ import (
 	"github.com/combproject/comb/internal/network"
 	"github.com/containerd/containerd/v2/client"
 	"github.com/containerd/containerd/v2/core/containers"
-	"github.com/containerd/containerd/v2/pkg/cio"
 	"github.com/containerd/containerd/v2/pkg/namespaces"
 	"github.com/containerd/containerd/v2/pkg/oci"
 	"github.com/distribution/reference"
@@ -50,6 +49,9 @@ func (r *ContainerdRuntime) CreateContainer(ctx context.Context, cfg *ContainerC
 	}
 	if cfg.User != "" {
 		specOpts = append(specOpts, oci.WithUser(cfg.User))
+	}
+	if cfg.Tty {
+		specOpts = append(specOpts, oci.WithTTY)
 	}
 	if cfg.Privileged {
 		specOpts = append(specOpts, oci.WithPrivileged)
@@ -216,10 +218,22 @@ func (r *ContainerdRuntime) startTask(ctx context.Context, ctr client.Container,
 		}
 	}
 
-	task, err := ctr.NewTask(ctx, cio.NewCreator(cio.WithStdio))
+	// Daemon-owned stdio (feature 012): capture stdout/stderr to a log file and
+	// fan out to attach clients via a per-container broker.
+	cfg := r.loadConfig(ctx, ctr)
+	tty := cfg != nil && cfg.Tty
+	broker, err := newIOBroker(r.bgCtx(), r.ioRoot(id), id, tty)
 	if err != nil {
+		return fmt.Errorf("create container io: %w", err)
+	}
+
+	task, err := ctr.NewTask(ctx, broker.creator())
+	if err != nil {
+		broker.close()
 		return fmt.Errorf("create task: %w", err)
 	}
+	broker.start()
+	r.setBroker(id, broker)
 
 	// Subscribe to exit before Start (avoids missing a fast exit), using a
 	// background context so the watcher outlives this request.
@@ -557,6 +571,8 @@ func (r *ContainerdRuntime) RemoveContainer(ctx context.Context, id string, forc
 	if r.net != nil {
 		r.net.Detach(id)
 	}
+	r.closeBroker(id)
+	_ = os.RemoveAll(r.ioRoot(id))
 	_ = os.RemoveAll(filepath.Join(resolvConfDir, id))
 
 	return ctr.Delete(ctx, client.WithSnapshotCleanup)

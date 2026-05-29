@@ -91,6 +91,26 @@ func New(t *testing.T) *Daemon {
 // IsLive reports whether the fixture targets a real daemon.
 func (d *Daemon) IsLive() bool { return d.Mode == ModeLive }
 
+// RawConn opens a raw connection to the daemon for protocol upgrades
+// (hijacked attach, WebSocket). The caller writes the HTTP request line/headers
+// and reads the upgrade response directly.
+func (d *Daemon) RawConn(t *testing.T) net.Conn {
+	t.Helper()
+	if d.Mode == ModeLive {
+		c, err := net.Dial("unix", liveSocket())
+		if err != nil {
+			t.Fatalf("dial live socket: %v", err)
+		}
+		return c
+	}
+	host := strings.TrimPrefix(d.URL, "http://")
+	c, err := net.Dial("tcp", host)
+	if err != nil {
+		t.Fatalf("dial mock server: %v", err)
+	}
+	return c
+}
+
 // Do performs an HTTP request against the daemon. The path must start with "/".
 func (d *Daemon) Do(t *testing.T, method, path string, body any) *http.Response {
 	t.Helper()

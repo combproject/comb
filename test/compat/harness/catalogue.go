@@ -34,7 +34,9 @@ func Catalogue() []CatalogueEntry {
 		{Area: "containers", Operation: "lifecycle create/start/stop/rm", Expected: StatusPass, Note: "live mode"},
 		{Area: "containers", Operation: "create by short image ref", Expected: StatusPass, Note: "ref normalized (feature 003); live mode"},
 		{Area: "containers", Operation: "GET /containers/{id}/export", Expected: StatusPass, Note: "rootfs tar via temp mount (feature 005); live mode"},
-		{Area: "containers", Operation: "GET /containers/{id}/attach/ws", Expected: StatusFail, Note: "501"},
+		{Area: "containers", Operation: "POST /containers/{id}/attach", Expected: StatusPass, Note: "hijack stdin/stdout streaming via IO broker (feature 012); live mode"},
+		{Area: "containers", Operation: "GET /containers/{id}/attach/ws", Expected: StatusPass, Note: "RFC 6455 WebSocket attach (feature 012)"},
+		{Area: "containers", Operation: "GET /containers/{id}/logs", Expected: StatusPass, Note: "stdout/stderr captured by IO broker (feature 012); live mode"},
 
 		// Runtime options (accepted but not applied)
 		{Area: "containers", Operation: "PortBindings applied", Expected: StatusPass, Note: "iptables DNAT publishing (feature 006); live mode"},
@@ -44,7 +46,7 @@ func Catalogue() []CatalogueEntry {
 		{Area: "containers", Operation: "named volume mount applied", Expected: StatusPass, Note: "named volumes resolved + mounted (feature 002); live mode"},
 
 		// Exec / attach
-		{Area: "exec", Operation: "POST /exec/{id}/start hijack framing", Expected: StatusPartial, Note: "no attach/ws"},
+		{Area: "exec", Operation: "POST /exec/{id}/start hijack framing", Expected: StatusPass, Note: "TTY-aware framing (feature 012); live mode"},
 
 		// Images
 		{Area: "images", Operation: "GET /images/json", Expected: StatusPass},
@@ -55,7 +57,7 @@ func Catalogue() []CatalogueEntry {
 
 		// Build
 		{Area: "build", Operation: "POST /build", Expected: StatusPass, Note: "BuildKit embedded; live mode"},
-		{Area: "build", Operation: "POST /build/prune", Expected: StatusFail, Note: "empty result"},
+		{Area: "build", Operation: "POST /build/prune", Expected: StatusPass, Note: "BuildKit cache prune (feature 011)"},
 
 		// Networks
 		{Area: "networks", Operation: "GET /networks", Expected: StatusPass, Note: "real bridges (feature 008)"},

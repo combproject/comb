@@ -20,8 +20,8 @@ Legenda: ✅ implementado · 🟡 parcial · ⛔ stub/ausente
 |---|---|---|
 | Ciclo de vida de containers | ~95% | restart policy, port bindings e network mode aplicados (features 006/007) |
 | Imagens & registry | ~95% | `commit` real (feature 005); falta poda de build |
-| Build | ~90% | BuildKit embarcado; falta `build prune` real |
-| Exec / attach / logs | ~70% | Sem attach WebSocket; attach por hijack limitado |
+| Build | ~95% | BuildKit embarcado; `build prune` real (feature 011) |
+| Exec / attach / logs | ~95% | Streaming completo: hijack TTY-aware + WebSocket; logs capturados (feature 012) |
 | Stats / cp / inspect | ~90% | Sólido (cgroup v2) |
 | Networking | ~90% | Bridge + port publishing (006) + redes definidas pelo usuário (008) + DNS embutido (009); persistido no restart (010) |
 | Volumes | ~80% | Volumes nomeados montam, persistem dados e sobrevivem ao restart (features 002/010) |
@@ -48,9 +48,10 @@ Legenda: ✅ implementado · 🟡 parcial · ⛔ stub/ausente
 | inspect / list (`docker ps`) | ✅ | com filtros |
 | stats (`docker stats`) | ✅ | cgroup v2, fallback `/proc` |
 | logs (`docker logs`) | 🟡 | lê arquivo de log do containerd; follow por polling |
-| exec | 🟡 | via `task.Exec`; hijack ok; sem WebSocket |
-| attach | 🟡 | hijack; streaming de I/O limitado (espera saída da task) |
-| attach via WebSocket | ⛔ | `AttachContainerWS` → 501 |
+| exec | ✅ | via `task.Exec`; hijack com framing TTY-aware (feature 012) |
+| attach | ✅ | broker de IO: streaming ao vivo de stdout/stderr + stdin (feature 012) |
+| attach via WebSocket | ✅ | `AttachContainerWS` faz handshake RFC 6455 e transporta stdio cru (feature 012) |
+| logs | ✅ | stdout/stderr capturados em arquivo pelo broker de IO (feature 012) |
 | `docker cp` (archive) | ✅ | via `/proc/<pid>/root` |
 | top (`docker top`) | 🟡 | stub: retorna apenas o PID do init |
 | commit | ✅ | diff de snapshot → nova layer + manifesto (feature 005) |
@@ -83,7 +84,7 @@ Legenda: ✅ implementado · 🟡 parcial · ⛔ stub/ausente
 |---|---|---|
 | `docker build` | ✅ | BuildKit embarcado, frontend `dockerfile.v0` |
 | cache / multi-stage | ✅ | herdado do BuildKit |
-| build prune | ⛔ | retorna resultado vazio |
+| build prune | ✅ | poda o cache do BuildKit (`all`/`keep-storage`/`filters.until`) (feature 011) |
 
 ## Networking
 
@@ -154,8 +155,10 @@ Em ordem de impacto para paridade prática no dia a dia:
    recarregado no boot).
 3. ~~**Restart policy** aplicada na criação.~~ ✅ (feature 007); falta
    persistência do estado de restart entre reinícios do daemon.
-4. **attach/exec com streaming completo** (incl. WebSocket).
-5. `build prune` (poda do cache de build).
+4. ~~**attach/exec com streaming completo** (incl. WebSocket).~~ ✅ (feature 012:
+   broker de IO + handshake WebSocket + framing TTY-aware).
+5. ~~`build prune` (poda do cache de build).~~ ✅ (feature 011: poda real do
+   cache do BuildKit embarcado).
 6. **Autenticação + TLS** para expor a API com segurança.
 
 ## O que falta para "100% Swarm" (cluster)

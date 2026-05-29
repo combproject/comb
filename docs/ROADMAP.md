@@ -75,9 +75,10 @@ nicho.
 
 **Objetivo:** experiência interativa e endpoints "secundários" completos.
 
-- **attach/exec streaming completo**, incluindo `attach/ws` (hoje 501).
-  - Arquivos: `internal/api/handlers/containers.go` (`AttachContainerWS`),
-    `internal/runtime/logs.go` (`AttachContainer`), `pkg/streamio`, `pkg/hijack`.
+- ~~**attach/exec streaming completo**, incluindo `attach/ws`.~~ ✅ feito (feature 012)
+  - Arquivos: `internal/api/handlers/containers.go` (`AttachContainer*`),
+    `internal/runtime/iobroker.go` (broker de IO), `internal/runtime/logs.go`
+    (`AttachContainer`), `pkg/wsutil` (WebSocket), `pkg/streamio`, `pkg/hijack`.
 - ~~**commit** real (snapshot → imagem).~~ ✅ feito (feature 005)
   - Arquivos: `internal/api/handlers/images.go` (`CommitContainer`),
     `internal/runtime/commit.go` (`CommitContainer`).
@@ -87,7 +88,9 @@ nicho.
 - ~~**search** em registries e **distribution inspect** reais.~~ ✅ feito (feature 004).
 - ~~**system/df** com dados reais (uso de imagens/containers/volumes).~~ ✅ feito
   (`internal/api/handlers/system.go` → `computeSystemDF`).
-- **build prune** real.
+- ~~**build prune** real.~~ ✅ feito (feature 011)
+  - Arquivos: `internal/build/builder.go` (`Prune`),
+    `internal/api/handlers/swarm.go` (`BuildPrune`).
 - **top** completo (listar processos do container, não só init).
 - **Pronto quando:** `docker exec -it`, `docker commit`, `docker export`,
   `docker system df` funcionam de forma equivalente ao Docker.

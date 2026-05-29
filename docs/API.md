@@ -48,8 +48,8 @@ Legenda: ✅ funcional · 🟡 parcial · ⛔ stub/501. Detalhes de cada lacuna 
 | POST | `/containers/{id}/rename` | `RenameContainer` | ✅ |
 | POST | `/containers/{id}/pause` | `PauseContainer` | ✅ |
 | POST | `/containers/{id}/unpause` | `UnpauseContainer` | ✅ |
-| POST | `/containers/{id}/attach` | `AttachContainer` | 🟡 |
-| GET | `/containers/{id}/attach/ws` | `AttachContainerWS` | ⛔ |
+| POST | `/containers/{id}/attach` | `AttachContainer` | ✅ |
+| GET | `/containers/{id}/attach/ws` | `AttachContainerWS` | ✅ |
 | POST | `/containers/{id}/wait` | `WaitContainer` | ✅ |
 | DELETE | `/containers/{id}/` | `RemoveContainer` | ✅ |
 | GET | `/containers/{id}/archive` | `GetContainerArchive` | ✅ |
@@ -66,7 +66,7 @@ Legenda: ✅ funcional · 🟡 parcial · ⛔ stub/501. Detalhes de cada lacuna 
 
 | Método | Rota | Handler | Status |
 |---|---|---|---|
-| POST | `/exec/{id}/start` | `StartExec` | 🟡 |
+| POST | `/exec/{id}/start` | `StartExec` | ✅ |
 | POST | `/exec/{id}/resize` | `ResizeExec` | ✅ |
 | GET | `/exec/{id}/json` | `InspectExec` | ✅ |
 
@@ -118,7 +118,7 @@ Legenda: ✅ funcional · 🟡 parcial · ⛔ stub/501. Detalhes de cada lacuna 
 | Método | Rota | Handler | Status |
 |---|---|---|---|
 | POST | `/build` | `Build` | ✅ |
-| POST | `/build/prune` | `BuildPrune` | ⛔ |
+| POST | `/build/prune` | `BuildPrune` | ✅ |
 
 ## Swarm / Hive
 
@@ -155,8 +155,14 @@ Legenda: ✅ funcional · 🟡 parcial · ⛔ stub/501. Detalhes de cada lacuna 
 
 - **Hijack HTTP 101** (`pkg/hijack`): usado por `attach`/`exec` interativos. O
   cliente envia `Upgrade: tcp` e o servidor assume a conexão crua.
-- **Stream multiplexado** (`pkg/streamio`): stdout e stderr são multiplexados em
-  frames sobre uma única conexão (mesmo formato do Docker).
+- **WebSocket** (`pkg/wsutil`): `attach/ws` faz o handshake RFC 6455 e transporta
+  o stdio cru (sem multiplexação), igual ao Docker (feature 012).
+- **Stream multiplexado** (`pkg/streamio`): para `attach`/`exec` sem TTY, stdout
+  e stderr são multiplexados em frames sobre uma única conexão (mesmo formato do
+  Docker); com TTY a conexão é crua.
+- **Broker de IO** (`internal/runtime/iobroker.go`): captura stdout/stderr de
+  cada container num arquivo de log (para `docker logs`) e distribui o stream ao
+  vivo para os clientes de attach, repassando o stdin deles (feature 012).
 - **SSE** (`/events`): eventos de ciclo de vida emitidos pelo `events.Bus`.
 
 > **Nota (conformidade):** o middleware de logging (`internal/api/middleware/logging.go`)

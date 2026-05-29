@@ -30,6 +30,8 @@ type ContainerConfig struct {
 	User         string
 	Labels       map[string]string
 	ExposedPorts map[string]struct{}
+	Tty          bool
+	OpenStdin    bool
 
 	// Host config
 	Binds          []string

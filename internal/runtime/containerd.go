@@ -17,10 +17,11 @@ const combNamespace = "comb"
 
 // ContainerdRuntime implements Runtime using containerd.
 type ContainerdRuntime struct {
-	client *client.Client
-	log    *zap.Logger
-	net    *network.Manager
-	bus    *events.Bus // optional; set via SetEventBus
+	client  *client.Client
+	log     *zap.Logger
+	net     *network.Manager
+	bus     *events.Bus // optional; set via SetEventBus
+	dataDir string
 
 	// Restart-policy supervisor state (feature 007). manualStop marks
 	// containers the user explicitly stopped/removed so the supervisor leaves
@@ -28,6 +29,11 @@ type ContainerdRuntime struct {
 	supMu        sync.Mutex
 	manualStop   map[string]bool
 	restartCount map[string]int
+
+	// Per-container IO brokers (feature 012): capture stdout/stderr to a log
+	// file and fan the live streams out to attach clients.
+	ioMu      sync.Mutex
+	ioBrokers map[string]*ioBroker
 }
 
 // NewContainerdRuntime connects to containerd at socketPath. dataDir is where
@@ -54,8 +60,10 @@ func NewContainerdRuntime(ctx context.Context, socketPath, dataDir string, log *
 	rt := &ContainerdRuntime{
 		client:       c,
 		log:          log,
+		dataDir:      dataDir,
 		manualStop:   map[string]bool{},
 		restartCount: map[string]int{},
+		ioBrokers:    map[string]*ioBroker{},
 	}
 
 	// Best-effort default bridge setup; networking is disabled (not fatal) if
@@ -94,4 +102,40 @@ func (r *ContainerdRuntime) bgCtx() context.Context {
 
 func (r *ContainerdRuntime) Close() error {
 	return r.client.Close()
+}
+
+// ioRoot is the per-container state directory holding the FIFOs and log file.
+func (r *ContainerdRuntime) ioRoot(id string) string {
+	base := r.dataDir
+	if base == "" {
+		base = "/var/lib/comb"
+	}
+	return base + "/containers/" + id
+}
+
+func (r *ContainerdRuntime) getBroker(id string) *ioBroker {
+	r.ioMu.Lock()
+	defer r.ioMu.Unlock()
+	return r.ioBrokers[id]
+}
+
+// setBroker installs a broker for id, closing any prior one (e.g. on restart).
+func (r *ContainerdRuntime) setBroker(id string, b *ioBroker) {
+	r.ioMu.Lock()
+	old := r.ioBrokers[id]
+	r.ioBrokers[id] = b
+	r.ioMu.Unlock()
+	if old != nil {
+		old.close()
+	}
+}
+
+func (r *ContainerdRuntime) closeBroker(id string) {
+	r.ioMu.Lock()
+	b := r.ioBrokers[id]
+	delete(r.ioBrokers, id)
+	r.ioMu.Unlock()
+	if b != nil {
+		b.close()
+	}
 }

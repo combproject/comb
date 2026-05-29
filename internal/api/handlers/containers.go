@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"bufio"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -13,6 +14,7 @@ import (
 	"github.com/combproject/comb/internal/runtime"
 	"github.com/combproject/comb/pkg/hijack"
 	"github.com/combproject/comb/pkg/streamio"
+	"github.com/combproject/comb/pkg/wsutil"
 	"github.com/go-chi/chi/v5"
 	"go.uber.org/zap"
 )
@@ -48,6 +50,8 @@ func (h *Handler) CreateContainer(w http.ResponseWriter, r *http.Request) {
 		Image        string              `json:"Image"`
 		WorkingDir   string              `json:"WorkingDir"`
 		Labels       map[string]string   `json:"Labels"`
+		Tty          bool                `json:"Tty"`
+		OpenStdin    bool                `json:"OpenStdin"`
 		HostConfig   struct {
 			Binds         []string                     `json:"Binds"`
 			Mounts        []mountJSON                  `json:"Mounts"`
@@ -107,6 +111,8 @@ func (h *Handler) CreateContainer(w http.ResponseWriter, r *http.Request) {
 		Hostname:     body.Hostname,
 		Labels:       body.Labels,
 		ExposedPorts: body.ExposedPorts,
+		Tty:          body.Tty,
+		OpenStdin:    body.OpenStdin,
 
 		Binds:          h.resolveBinds(body.HostConfig.Binds, body.HostConfig.Mounts),
 		NetworkMode:    body.HostConfig.NetworkMode,
@@ -443,6 +449,12 @@ func (h *Handler) UnpauseContainer(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) AttachContainer(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
+	q := r.URL.Query()
+	wantStdin := q.Get("stdin") == "1" || q.Get("stdin") == "true"
+	stream := q.Get("stream") != "0" && q.Get("stream") != "false"
+	logs := q.Get("logs") == "1" || q.Get("logs") == "true"
+
+	tty := h.containerHasTTY(r, id)
 
 	conn, err := hijack.Hijack(w, r)
 	if err != nil {
@@ -451,16 +463,68 @@ func (h *Handler) AttachContainer(w http.ResponseWriter, r *http.Request) {
 	}
 	defer conn.Close()
 
-	stdin := io.Reader(conn.Bufrw)
-	stdout := streamio.NewWriter(conn.Bufrw, streamio.Stdout)
-	stderr := streamio.NewWriter(conn.Bufrw, streamio.Stderr)
+	stdout, stderr := attachWriters(conn.Bufrw, tty)
+	var stdin io.Reader
+	if wantStdin {
+		stdin = conn.Bufrw
+	}
 
-	h.rt.AttachContainer(r.Context(), id, stdin, stdout, stderr, true, false)
+	h.rt.AttachContainer(r.Context(), id, stdin, stdout, stderr, stream, logs)
 	conn.Bufrw.Flush()
 }
 
+// AttachContainerWS streams a container's stdio over a WebSocket (feature 012).
+// Per Docker, the socket carries a raw (non-multiplexed) byte stream: server →
+// client is stdout/stderr, client → server is stdin.
 func (h *Handler) AttachContainerWS(w http.ResponseWriter, r *http.Request) {
-	writeError(w, http.StatusNotImplemented, fmt.Errorf("WebSocket attach not implemented"))
+	id := chi.URLParam(r, "id")
+	q := r.URL.Query()
+	wantStdin := q.Get("stdin") == "1" || q.Get("stdin") == "true"
+	stream := q.Get("stream") != "0" && q.Get("stream") != "false"
+	logs := q.Get("logs") == "1" || q.Get("logs") == "true"
+
+	conn, err := wsutil.Upgrade(w, r)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err)
+		return
+	}
+	defer conn.Close()
+
+	var stdin io.Reader
+	if wantStdin {
+		stdin = conn
+	}
+	// Raw stream: stderr folded into the single socket (stderr writer nil).
+	h.rt.AttachContainer(r.Context(), id, stdin, conn, nil, stream, logs)
+}
+
+// containerHasTTY reports whether the container was created with a TTY.
+func (h *Handler) containerHasTTY(r *http.Request, id string) bool {
+	info, err := h.rt.InspectContainer(r.Context(), id)
+	return err == nil && info != nil && info.Config != nil && info.Config.Tty
+}
+
+// bufFlushWriter flushes the buffered writer after every write so streamed
+// output reaches the client immediately.
+type bufFlushWriter struct{ bw *bufio.ReadWriter }
+
+func (f bufFlushWriter) Write(p []byte) (int, error) {
+	n, err := f.bw.Write(p)
+	if err != nil {
+		return n, err
+	}
+	return n, f.bw.Flush()
+}
+
+// attachWriters returns the stdout/stderr writers for a hijacked attach/exec
+// stream. TTY streams are raw (stderr folded into stdout → nil); non-TTY streams
+// use Docker's multiplexed-stream framing. Both flush per write.
+func attachWriters(bw *bufio.ReadWriter, tty bool) (stdout, stderr io.Writer) {
+	fw := bufFlushWriter{bw: bw}
+	if tty {
+		return fw, nil
+	}
+	return streamio.NewWriter(fw, streamio.Stdout), streamio.NewWriter(fw, streamio.Stderr)
 }
 
 func (h *Handler) WaitContainer(w http.ResponseWriter, r *http.Request) {
@@ -611,8 +675,7 @@ func (h *Handler) StartExec(w http.ResponseWriter, r *http.Request) {
 	defer conn.Close()
 
 	stdin := io.Reader(conn.Bufrw)
-	stdout := streamio.NewWriter(conn.Bufrw, streamio.Stdout)
-	stderr := streamio.NewWriter(conn.Bufrw, streamio.Stderr)
+	stdout, stderr := attachWriters(conn.Bufrw, body.Tty)
 
 	h.rt.StartExec(r.Context(), execID, stdin, stdout, stderr)
 	conn.Bufrw.Flush()

@@ -19,10 +19,7 @@ func TestCompatibilityDocReconciles(t *testing.T) {
 
 	// Capability substrings that the catalogue marks fail/partial and that MUST
 	// NOT be documented as a clean ✅.
-	knownGaps := []string{
-		"attach via WebSocket",
-		"build prune",
-	}
+	knownGaps := []string{}
 
 	for _, gap := range knownGaps {
 		found := false
