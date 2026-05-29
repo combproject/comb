@@ -55,11 +55,15 @@ nicho.
 - Arquivos: `internal/runtime/containers.go`.
 - **Pronto quando:** `docker run -v data:/var/lib/x` monta o volume nomeado.
 
-### 1.4 Restart policy
-- Implementar supervisão de containers com `--restart` (no/on-failure/always/
-  unless-stopped). Pode viver no `combd` (watcher) ou via labels + reconciler.
-- Arquivos: `internal/runtime/` + um supervisor no daemon.
-- **Pronto quando:** container com `--restart always` reinicia após crash.
+### 1.4 Restart policy — ✅ feito (feature 007)
+- ~~Implementar supervisão de containers com `--restart` (no/on-failure/always/
+  unless-stopped).~~ ✅ watcher de exit por task no `ContainerdRuntime`, com
+  backoff exponencial e `MaximumRetryCount` para `on-failure`; `docker stop`/`rm`
+  suprimem a política até um start explícito.
+- Arquivos: `internal/runtime/containers.go` (`watchExit`/`startTask`),
+  `internal/runtime/containerd.go` (estado do supervisor).
+- ~~**Pronto quando:** container com `--restart always` reinicia após crash.~~ ✅
+- **Falta:** persistir estado de restart/manual-stop entre reinícios do daemon.
 
 ---
 

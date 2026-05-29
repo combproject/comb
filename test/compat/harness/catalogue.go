@@ -38,7 +38,8 @@ func Catalogue() []CatalogueEntry {
 
 		// Runtime options (accepted but not applied)
 		{Area: "containers", Operation: "PortBindings applied", Expected: StatusPass, Note: "iptables DNAT publishing (feature 006); live mode"},
-		{Area: "containers", Operation: "RestartPolicy applied", Expected: StatusFail, Note: "parsed, not applied"},
+		{Area: "containers", Operation: "RestartPolicy applied", Expected: StatusPass, Note: "supervisor restarts on exit (feature 007); live mode"},
+		{Area: "containers", Operation: "RestartPolicy stop-suppresses", Expected: StatusPass, Note: "explicit stop disables policy (feature 007); live mode"},
 		{Area: "containers", Operation: "NetworkMode applied", Expected: StatusPass, Note: "bridge attach + IP (feature 006); live mode"},
 		{Area: "containers", Operation: "named volume mount applied", Expected: StatusPass, Note: "named volumes resolved + mounted (feature 002); live mode"},
 

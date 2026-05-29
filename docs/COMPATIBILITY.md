@@ -7,8 +7,8 @@ Resumo executivo: o Comb já cobre o **núcleo do Docker Engine de nó único**
 (containers, imagens, build, exec, logs, stats, cp) com fidelidade boa, porque
 delega ao containerd e ao BuildKit. Networking básico (bridge + port publishing)
 já funciona (feature 006); as maiores lacunas restantes estão em **redes
-definidas pelo usuário**, **persistência de volumes/redes**, **restart policy** e
-na **orquestração** (Hive/Swarm), que ainda é parcial.
+definidas pelo usuário**, **persistência de volumes/redes** e na
+**orquestração** (Hive/Swarm), que ainda é parcial.
 
 Legenda: ✅ implementado · 🟡 parcial · ⛔ stub/ausente
 
@@ -18,7 +18,7 @@ Legenda: ✅ implementado · 🟡 parcial · ⛔ stub/ausente
 
 | Domínio | Cobertura aprox. | Observação |
 |---|---|---|
-| Ciclo de vida de containers | ~85% | Falta aplicar restart policy, port bindings, network mode |
+| Ciclo de vida de containers | ~95% | restart policy, port bindings e network mode aplicados (features 006/007) |
 | Imagens & registry | ~95% | `commit` real (feature 005); falta poda de build |
 | Build | ~90% | BuildKit embarcado; falta `build prune` real |
 | Exec / attach / logs | ~70% | Sem attach WebSocket; attach por hijack limitado |
@@ -57,7 +57,7 @@ Legenda: ✅ implementado · 🟡 parcial · ⛔ stub/ausente
 | export | ✅ | tar do rootfs via temp mount (feature 005) |
 | changes | 🟡 | |
 | **port publishing (`-p`)** | ✅ | DNAT via iptables (feature 006) |
-| **restart policy (`--restart`)** | ⛔ | parseado, **não aplicado** |
+| **restart policy (`--restart`)** | ✅ | supervisor reinicia no/on-failure/always/unless-stopped (feature 007) |
 | **network mode (`--network`)** | ⛔ | parseado, **não aplicado** |
 | DNS / extra hosts / tmpfs / sysctls | ⛔ | parseados, **não aplicados** |
 | volumes nomeados (`-v name:/path`) | ✅ | resolvidos e montados; auto-criados (feature 002) |
@@ -148,7 +148,8 @@ Em ordem de impacto para paridade prática no dia a dia:
    usuário** (`docker network create` com bridge real + connect/disconnect).
 2. ~~**Volumes nomeados montáveis**~~ ✅ (feature 002); falta persistência do
    *estado* de volumes/redes entre reinícios do daemon.
-3. **Restart policy** aplicada na criação.
+3. ~~**Restart policy** aplicada na criação.~~ ✅ (feature 007); falta
+   persistência do estado de restart entre reinícios do daemon.
 4. **attach/exec com streaming completo** (incl. WebSocket).
 5. `build prune` (poda do cache de build).
 6. **Autenticação + TLS** para expor a API com segurança.

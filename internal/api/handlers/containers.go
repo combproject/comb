@@ -404,7 +404,8 @@ func (h *Handler) KillContainer(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, err)
 		return
 	}
-	h.bus.Publish(events.Event{Type: events.TypeContainer, Action: events.ActionDie, ID: id})
+	// The die event is emitted by the runtime exit watcher when the task
+	// actually exits (feature 007), so it is not published here.
 	writeNoContent(w)
 }
 
@@ -704,14 +705,14 @@ func containerDetail(c *runtime.ContainerInfo) map[string]interface{} {
 		"HostsPath":       "",
 		"LogPath":         "",
 		"Name":            c.Name,
-		"RestartCount":    0,
+		"RestartCount":    c.RestartCount,
 		"Driver":          "overlay2",
 		"Platform":        "linux",
 		"MountLabel":      "",
 		"ProcessLabel":    "",
 		"AppArmorProfile": "",
 		"ExecIDs":         nil,
-		"HostConfig":      map[string]interface{}{},
+		"HostConfig":      hostConfigJSON(c.Config),
 		"GraphDriver":     map[string]interface{}{"Name": "overlay2"},
 		"Mounts":          mountsJSON(c.Mounts),
 		"Config": map[string]interface{}{
@@ -736,6 +737,33 @@ func containerDetail(c *runtime.ContainerInfo) map[string]interface{} {
 		},
 		"NetworkSettings": networkSettingsJSON(c.NetworkSettings),
 	}
+}
+
+// hostConfigJSON renders the subset of HostConfig that comb applies today
+// (NetworkMode + RestartPolicy), from the stored creation config.
+func hostConfigJSON(cfg *runtime.ContainerConfig) map[string]interface{} {
+	out := map[string]interface{}{
+		"NetworkMode": "default",
+		"RestartPolicy": map[string]interface{}{
+			"Name":              "no",
+			"MaximumRetryCount": 0,
+		},
+	}
+	if cfg == nil {
+		return out
+	}
+	if cfg.NetworkMode != "" {
+		out["NetworkMode"] = cfg.NetworkMode
+	}
+	name := cfg.RestartPolicy.Name
+	if name == "" {
+		name = "no"
+	}
+	out["RestartPolicy"] = map[string]interface{}{
+		"Name":              name,
+		"MaximumRetryCount": cfg.RestartPolicy.MaximumRetryCount,
+	}
+	return out
 }
 
 // networkSettingsJSON renders runtime network settings into the Docker

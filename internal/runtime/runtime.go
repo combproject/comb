@@ -106,6 +106,7 @@ type ContainerInfo struct {
 	FinishedAt      time.Time
 	ExitCode        int32
 	Pid             int
+	RestartCount    int
 	Config          *ContainerConfig
 	NetworkSettings *NetworkSettings
 	Mounts          []MountInfo

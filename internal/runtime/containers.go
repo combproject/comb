@@ -10,6 +10,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/combproject/comb/internal/events"
 	"github.com/combproject/comb/internal/network"
 	"github.com/containerd/containerd/v2/client"
 	"github.com/containerd/containerd/v2/core/containers"
@@ -184,10 +185,21 @@ func (r *ContainerdRuntime) StartContainer(ctx context.Context, id string) error
 	if err != nil {
 		return fmt.Errorf("container %s not found: %w", id, err)
 	}
+	// An explicit start re-enables the restart policy and resets retry state.
+	r.supMu.Lock()
+	delete(r.manualStop, id)
+	r.restartCount[id] = 0
+	r.supMu.Unlock()
 
-	// Check if task already exists
-	task, err := ctr.Task(ctx, nil)
-	if err == nil {
+	return r.startTask(ctx, ctr, id)
+}
+
+// startTask creates (or recreates) and starts the container task, wires
+// networking, and spawns the exit watcher used by the restart supervisor. It is
+// shared by the user-facing StartContainer and the supervisor's restart path.
+func (r *ContainerdRuntime) startTask(ctx context.Context, ctr client.Container, id string) error {
+	// Reap any prior stopped task.
+	if task, err := ctr.Task(ctx, nil); err == nil {
 		status, _ := task.Status(ctx)
 		if status.Status == client.Running {
 			return nil
@@ -197,17 +209,117 @@ func (r *ContainerdRuntime) StartContainer(ctx context.Context, id string) error
 		}
 	}
 
-	task, err = ctr.NewTask(ctx, cio.NewCreator(cio.WithStdio))
+	task, err := ctr.NewTask(ctx, cio.NewCreator(cio.WithStdio))
 	if err != nil {
 		return fmt.Errorf("create task: %w", err)
 	}
+
+	// Subscribe to exit before Start (avoids missing a fast exit), using a
+	// background context so the watcher outlives this request.
+	exitCh, werr := task.Wait(r.bgCtx())
+
 	if err := task.Start(ctx); err != nil {
 		task.Delete(ctx)
 		return fmt.Errorf("start task: %w", err)
 	}
 
 	r.setupNetworking(ctx, ctr, id, int(task.Pid()))
+
+	if werr == nil {
+		go r.watchExit(id, exitCh)
+	}
 	return nil
+}
+
+// watchExit blocks until the container task exits, publishes a die event, and
+// applies the restart policy (feature 007).
+func (r *ContainerdRuntime) watchExit(id string, exitCh <-chan client.ExitStatus) {
+	st := <-exitCh
+	code := int(st.ExitCode())
+
+	if r.bus != nil {
+		r.bus.Publish(events.Event{
+			Type:   events.TypeContainer,
+			Action: events.ActionDie,
+			ID:     id,
+			Attrs:  map[string]string{"exitCode": strconv.Itoa(code)},
+		})
+	}
+
+	r.supMu.Lock()
+	manual := r.manualStop[id]
+	r.supMu.Unlock()
+	if manual {
+		return
+	}
+
+	ctx := r.bgCtx()
+	ctr, err := r.client.LoadContainer(ctx, id)
+	if err != nil {
+		return // container removed
+	}
+	cfg := r.loadConfig(ctx, ctr)
+	if cfg == nil || !shouldRestart(cfg.RestartPolicy, code) {
+		return
+	}
+
+	r.supMu.Lock()
+	if r.manualStop[id] {
+		r.supMu.Unlock()
+		return
+	}
+	r.restartCount[id]++
+	count := r.restartCount[id]
+	r.supMu.Unlock()
+
+	// on-failure honors MaximumRetryCount (0 = unlimited).
+	if strings.EqualFold(cfg.RestartPolicy.Name, "on-failure") &&
+		cfg.RestartPolicy.MaximumRetryCount > 0 && count > cfg.RestartPolicy.MaximumRetryCount {
+		r.log.Info("restart policy exhausted", zap.String("id", id), zap.Int("retries", count-1))
+		return
+	}
+
+	// Exponential backoff capped at 10s (Docker-like).
+	backoff := time.Duration(100*(1<<uint(min(count-1, 6)))) * time.Millisecond
+	if backoff > 10*time.Second {
+		backoff = 10 * time.Second
+	}
+	time.Sleep(backoff)
+
+	// Re-check: the container may have been stopped/removed during backoff.
+	r.supMu.Lock()
+	manual = r.manualStop[id]
+	r.supMu.Unlock()
+	if manual {
+		return
+	}
+	ctr, err = r.client.LoadContainer(ctx, id)
+	if err != nil {
+		return
+	}
+
+	r.log.Info("restarting container per policy",
+		zap.String("id", id), zap.String("policy", cfg.RestartPolicy.Name), zap.Int("attempt", count))
+	if err := r.startTask(ctx, ctr, id); err != nil {
+		r.log.Warn("supervised restart failed", zap.String("id", id), zap.Error(err))
+		return
+	}
+	if r.bus != nil {
+		r.bus.Publish(events.Event{Type: events.TypeContainer, Action: events.ActionStart, ID: id})
+	}
+}
+
+// shouldRestart decides whether a container should be restarted given its
+// policy and last exit code (caller still enforces MaximumRetryCount).
+func shouldRestart(p RestartPolicy, exitCode int) bool {
+	switch strings.ToLower(p.Name) {
+	case "always", "unless-stopped":
+		return true
+	case "on-failure":
+		return exitCode != 0
+	default: // "", "no"
+		return false
+	}
 }
 
 // setupNetworking attaches a started container to the default bridge and
@@ -274,6 +386,11 @@ func (r *ContainerdRuntime) loadConfig(ctx context.Context, ctr client.Container
 
 func (r *ContainerdRuntime) StopContainer(ctx context.Context, id, stopSignal string, timeout *int) error {
 	ctx = r.ctx(ctx)
+	// User-initiated stop: suppress the restart policy until an explicit start.
+	r.supMu.Lock()
+	r.manualStop[id] = true
+	r.supMu.Unlock()
+
 	ctr, err := r.client.LoadContainer(ctx, id)
 	if err != nil {
 		return fmt.Errorf("container %s not found: %w", id, err)
@@ -346,6 +463,17 @@ func (r *ContainerdRuntime) RestartContainer(ctx context.Context, id string, tim
 
 func (r *ContainerdRuntime) RemoveContainer(ctx context.Context, id string, force, removeVolumes bool) error {
 	ctx = r.ctx(ctx)
+	// Suppress the restart policy and drop supervisor state for this container.
+	r.supMu.Lock()
+	r.manualStop[id] = true
+	r.supMu.Unlock()
+	defer func() {
+		r.supMu.Lock()
+		delete(r.manualStop, id)
+		delete(r.restartCount, id)
+		r.supMu.Unlock()
+	}()
+
 	ctr, err := r.client.LoadContainer(ctx, id)
 	if err != nil {
 		return fmt.Errorf("container %s not found: %w", id, err)
@@ -417,6 +545,10 @@ func (r *ContainerdRuntime) containerToInfo(ctx context.Context, ctr client.Cont
 		CreatedAt: meta.CreatedAt,
 		Labels:    meta.Labels,
 	}
+
+	r.supMu.Lock()
+	info.RestartCount = r.restartCount[ctr.ID()]
+	r.supMu.Unlock()
 
 	// Determine state from task
 	task, err := ctr.Task(ctx, nil)

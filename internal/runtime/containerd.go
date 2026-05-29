@@ -3,8 +3,10 @@ package runtime
 import (
 	"context"
 	"fmt"
+	"sync"
 	"time"
 
+	"github.com/combproject/comb/internal/events"
 	"github.com/combproject/comb/internal/network"
 	"github.com/containerd/containerd/v2/client"
 	"github.com/containerd/containerd/v2/pkg/namespaces"
@@ -18,6 +20,14 @@ type ContainerdRuntime struct {
 	client *client.Client
 	log    *zap.Logger
 	net    *network.Manager
+	bus    *events.Bus // optional; set via SetEventBus
+
+	// Restart-policy supervisor state (feature 007). manualStop marks
+	// containers the user explicitly stopped/removed so the supervisor leaves
+	// them alone; restartCount caps on-failure retries.
+	supMu        sync.Mutex
+	manualStop   map[string]bool
+	restartCount map[string]int
 }
 
 // NewContainerdRuntime connects to containerd at socketPath.
@@ -40,7 +50,12 @@ func NewContainerdRuntime(ctx context.Context, socketPath string, log *zap.Logge
 
 	log.Info("connected to containerd", zap.String("socket", socketPath))
 
-	rt := &ContainerdRuntime{client: c, log: log}
+	rt := &ContainerdRuntime{
+		client:       c,
+		log:          log,
+		manualStop:   map[string]bool{},
+		restartCount: map[string]int{},
+	}
 
 	// Best-effort default bridge setup; networking is disabled (not fatal) if
 	// the host environment does not permit it.
@@ -60,6 +75,16 @@ func NewContainerdRuntime(ctx context.Context, socketPath string, log *zap.Logge
 
 func (r *ContainerdRuntime) ctx(ctx context.Context) context.Context {
 	return namespaces.WithNamespace(ctx, combNamespace)
+}
+
+// SetEventBus attaches the event bus so the restart supervisor can publish
+// die/start events on container exits and restarts.
+func (r *ContainerdRuntime) SetEventBus(bus *events.Bus) { r.bus = bus }
+
+// bgCtx returns a background, namespaced context for supervisor goroutines that
+// must outlive individual API requests.
+func (r *ContainerdRuntime) bgCtx() context.Context {
+	return namespaces.WithNamespace(context.Background(), combNamespace)
 }
 
 func (r *ContainerdRuntime) Close() error {

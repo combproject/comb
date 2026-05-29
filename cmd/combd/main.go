@@ -86,6 +86,8 @@ func runDaemon(cfgFile, logLevel string) error {
 	defer rt.Close()
 
 	bus := events.NewBus()
+	// Let the runtime publish supervisor die/start events (feature 007).
+	rt.SetEventBus(bus)
 	srv := api.NewServer(cfg, rt, bus, log)
 
 	// Start the embedded BuildKit worker (non-fatal — build support is optional).
