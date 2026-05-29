@@ -18,8 +18,8 @@ import (
 
 // Cluster is the top-level cluster object for a combd node.
 type Cluster struct {
-	nodeID string
-	cfg    config.ClusterConfig
+	nodeID  string
+	cfg     config.ClusterConfig
 	apiAddr string
 
 	gossip  *gossip.Gossip
@@ -48,8 +48,8 @@ func New(ctx context.Context, nodeID, apiAddr string, cfg config.ClusterConfig, 
 	}
 
 	g, err := gossip.New(gossip.Config{
-		NodeID:      nodeID,
-		BindAddr:    gossipBindAddr,
+		NodeID:        nodeID,
+		BindAddr:      gossipBindAddr,
 		AdvertiseAddr: cfg.AdvertiseAddr,
 		Meta: gossip.NodeMeta{
 			NodeID:  nodeID,
@@ -133,9 +133,9 @@ func (c *Cluster) PlaceService(ctx context.Context, svc *store.ServiceSpec) erro
 
 // Shutdown gracefully stops all cluster subsystems.
 func (c *Cluster) Shutdown() {
-	c.gossip.Leave()   //nolint:errcheck
+	c.gossip.Leave()    //nolint:errcheck
 	c.gossip.Shutdown() //nolint:errcheck
-	c.raft.Shutdown()  //nolint:errcheck
+	c.raft.Shutdown()   //nolint:errcheck
 }
 
 // watchGossip processes membership events and keeps Raft node state in sync.

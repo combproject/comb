@@ -9,11 +9,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/go-chi/chi/v5"
 	"github.com/combproject/comb/internal/events"
 	"github.com/combproject/comb/internal/runtime"
 	"github.com/combproject/comb/pkg/hijack"
 	"github.com/combproject/comb/pkg/streamio"
+	"github.com/go-chi/chi/v5"
 )
 
 func (h *Handler) ListContainers(w http.ResponseWriter, r *http.Request) {
@@ -38,40 +38,40 @@ func (h *Handler) CreateContainer(w http.ResponseWriter, r *http.Request) {
 	name := r.URL.Query().Get("name")
 
 	var body struct {
-		Hostname     string            `json:"Hostname"`
-		User         string            `json:"User"`
+		Hostname     string              `json:"Hostname"`
+		User         string              `json:"User"`
 		ExposedPorts map[string]struct{} `json:"ExposedPorts"`
-		Env          []string          `json:"Env"`
-		Cmd          []string          `json:"Cmd"`
-		Entrypoint   interface{}       `json:"Entrypoint"`
-		Image        string            `json:"Image"`
-		WorkingDir   string            `json:"WorkingDir"`
-		Labels       map[string]string `json:"Labels"`
+		Env          []string            `json:"Env"`
+		Cmd          []string            `json:"Cmd"`
+		Entrypoint   interface{}         `json:"Entrypoint"`
+		Image        string              `json:"Image"`
+		WorkingDir   string              `json:"WorkingDir"`
+		Labels       map[string]string   `json:"Labels"`
 		HostConfig   struct {
-			Binds         []string                       `json:"Binds"`
-			PortBindings  map[string][]portBindingJSON   `json:"PortBindings"`
-			NetworkMode   string                         `json:"NetworkMode"`
+			Binds         []string                     `json:"Binds"`
+			PortBindings  map[string][]portBindingJSON `json:"PortBindings"`
+			NetworkMode   string                       `json:"NetworkMode"`
 			RestartPolicy struct {
 				Name              string `json:"Name"`
 				MaximumRetryCount int    `json:"MaximumRetryCount"`
 			} `json:"RestartPolicy"`
-			Memory     int64 `json:"Memory"`
-			MemorySwap int64 `json:"MemorySwap"`
-			NanoCPUs   int64 `json:"NanoCpus"`
-			CPUShares  int64 `json:"CpuShares"`
-			Privileged bool  `json:"Privileged"`
-			ReadonlyRootfs bool `json:"ReadonlyRootfs"`
-			CapAdd     []string `json:"CapAdd"`
-			CapDrop    []string `json:"CapDrop"`
-			Tmpfs      map[string]string `json:"Tmpfs"`
-			Sysctls    map[string]string `json:"Sysctls"`
-			ExtraHosts []string `json:"ExtraHosts"`
-			DNS        []string `json:"Dns"`
-			DNSSearch  []string `json:"DnsSearch"`
-			PidMode    string   `json:"PidMode"`
-			UTSMode    string   `json:"UTSMode"`
-			IpcMode    string   `json:"IpcMode"`
-			PidsLimit  *int64   `json:"PidsLimit"`
+			Memory         int64             `json:"Memory"`
+			MemorySwap     int64             `json:"MemorySwap"`
+			NanoCPUs       int64             `json:"NanoCpus"`
+			CPUShares      int64             `json:"CpuShares"`
+			Privileged     bool              `json:"Privileged"`
+			ReadonlyRootfs bool              `json:"ReadonlyRootfs"`
+			CapAdd         []string          `json:"CapAdd"`
+			CapDrop        []string          `json:"CapDrop"`
+			Tmpfs          map[string]string `json:"Tmpfs"`
+			Sysctls        map[string]string `json:"Sysctls"`
+			ExtraHosts     []string          `json:"ExtraHosts"`
+			DNS            []string          `json:"Dns"`
+			DNSSearch      []string          `json:"DnsSearch"`
+			PidMode        string            `json:"PidMode"`
+			UTSMode        string            `json:"UTSMode"`
+			IpcMode        string            `json:"IpcMode"`
+			PidsLimit      *int64            `json:"PidsLimit"`
 		} `json:"HostConfig"`
 		NetworkingConfig struct {
 			EndpointsConfig map[string]struct {
@@ -106,26 +106,26 @@ func (h *Handler) CreateContainer(w http.ResponseWriter, r *http.Request) {
 		Labels:       body.Labels,
 		ExposedPorts: body.ExposedPorts,
 
-		Binds:         body.HostConfig.Binds,
-		NetworkMode:   body.HostConfig.NetworkMode,
-		Privileged:    body.HostConfig.Privileged,
+		Binds:          body.HostConfig.Binds,
+		NetworkMode:    body.HostConfig.NetworkMode,
+		Privileged:     body.HostConfig.Privileged,
 		ReadonlyRootfs: body.HostConfig.ReadonlyRootfs,
-		CapAdd:        body.HostConfig.CapAdd,
-		CapDrop:       body.HostConfig.CapDrop,
-		Tmpfs:         body.HostConfig.Tmpfs,
-		Sysctls:       body.HostConfig.Sysctls,
-		ExtraHosts:    body.HostConfig.ExtraHosts,
-		DNS:           body.HostConfig.DNS,
-		DNSSearch:     body.HostConfig.DNSSearch,
-		PidMode:       body.HostConfig.PidMode,
-		UTSMode:       body.HostConfig.UTSMode,
-		IpcMode:       body.HostConfig.IpcMode,
+		CapAdd:         body.HostConfig.CapAdd,
+		CapDrop:        body.HostConfig.CapDrop,
+		Tmpfs:          body.HostConfig.Tmpfs,
+		Sysctls:        body.HostConfig.Sysctls,
+		ExtraHosts:     body.HostConfig.ExtraHosts,
+		DNS:            body.HostConfig.DNS,
+		DNSSearch:      body.HostConfig.DNSSearch,
+		PidMode:        body.HostConfig.PidMode,
+		UTSMode:        body.HostConfig.UTSMode,
+		IpcMode:        body.HostConfig.IpcMode,
 		Resources: runtime.Resources{
-			Memory:    body.HostConfig.Memory,
+			Memory:     body.HostConfig.Memory,
 			MemorySwap: body.HostConfig.MemorySwap,
-			NanoCPUs:  body.HostConfig.NanoCPUs,
-			CPUShares: body.HostConfig.CPUShares,
-			PidsLimit: body.HostConfig.PidsLimit,
+			NanoCPUs:   body.HostConfig.NanoCPUs,
+			CPUShares:  body.HostConfig.CPUShares,
+			PidsLimit:  body.HostConfig.PidsLimit,
 		},
 		RestartPolicy: runtime.RestartPolicy{
 			Name:              body.HostConfig.RestartPolicy.Name,
@@ -623,10 +623,10 @@ func containerSummary(c *runtime.ContainerInfo) map[string]interface{} {
 
 func containerDetail(c *runtime.ContainerInfo) map[string]interface{} {
 	return map[string]interface{}{
-		"Id":       c.ID,
-		"Created":  c.CreatedAt.Format(time.RFC3339Nano),
-		"Path":     "",
-		"Args":     []string{},
+		"Id":      c.ID,
+		"Created": c.CreatedAt.Format(time.RFC3339Nano),
+		"Path":    "",
+		"Args":    []string{},
 		"State": map[string]interface{}{
 			"Status":     string(c.State),
 			"Running":    c.State == "running",
@@ -705,16 +705,16 @@ func statsToDocker(s *runtime.Stats) map[string]interface{} {
 		"read": s.Read.Format(time.RFC3339Nano),
 		"cpu_stats": map[string]interface{}{
 			"cpu_usage": map[string]interface{}{
-				"total_usage":  s.CPUStats.TotalUsage,
-				"percpu_usage": s.CPUStats.PerCPUUsage,
+				"total_usage":         s.CPUStats.TotalUsage,
+				"percpu_usage":        s.CPUStats.PerCPUUsage,
 				"usage_in_kernelmode": uint64(0),
-				"usage_in_usermode": uint64(0),
+				"usage_in_usermode":   uint64(0),
 			},
 			"system_cpu_usage": s.CPUStats.SystemUsage,
 			"online_cpus":      s.CPUStats.OnlineCPUs,
 			"throttling_data": map[string]interface{}{
-				"throttled_periods": s.CPUStats.ThrottledPeriods,
-				"throttled_time":    s.CPUStats.ThrottledTime,
+				"throttled_periods":       s.CPUStats.ThrottledPeriods,
+				"throttled_time":          s.CPUStats.ThrottledTime,
 				"throttled_periods_total": uint64(0),
 			},
 		},

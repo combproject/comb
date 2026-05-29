@@ -33,28 +33,28 @@ type Event struct {
 type EventKind uint8
 
 const (
-	EventJoin  EventKind = iota
-	EventLeave           // graceful leave
-	EventFail            // failure-detected leave
-	EventUpdate          // metadata update
+	EventJoin   EventKind = iota
+	EventLeave            // graceful leave
+	EventFail             // failure-detected leave
+	EventUpdate           // metadata update
 )
 
 // Gossip manages the memberlist instance.
 type Gossip struct {
-	ml      *memberlist.Memberlist
-	meta    NodeMeta
-	metaMu  sync.RWMutex
-	subs    []chan<- Event
-	subsMu  sync.Mutex
-	log     *zap.Logger
+	ml     *memberlist.Memberlist
+	meta   NodeMeta
+	metaMu sync.RWMutex
+	subs   []chan<- Event
+	subsMu sync.Mutex
+	log    *zap.Logger
 }
 
 // Config contains parameters for starting the gossip layer.
 type Config struct {
-	NodeID      string
-	BindAddr    string // host:port
+	NodeID        string
+	BindAddr      string // host:port
 	AdvertiseAddr string // optional: public-facing addr if behind NAT
-	Meta        NodeMeta
+	Meta          NodeMeta
 }
 
 // New starts a memberlist instance.  Call Join() to connect to existing peers.
@@ -156,10 +156,10 @@ func (g *Gossip) NodeMeta(limit int) []byte {
 	return data
 }
 
-func (g *Gossip) NotifyMsg([]byte)                          {}
-func (g *Gossip) GetBroadcasts(int, int) [][]byte           { return nil }
-func (g *Gossip) LocalState(bool) []byte                    { return nil }
-func (g *Gossip) MergeRemoteState([]byte, bool)             {}
+func (g *Gossip) NotifyMsg([]byte)                {}
+func (g *Gossip) GetBroadcasts(int, int) [][]byte { return nil }
+func (g *Gossip) LocalState(bool) []byte          { return nil }
+func (g *Gossip) MergeRemoteState([]byte, bool)   {}
 
 // ─── memberlist.EventDelegate ────────────────────────────────────────────────
 

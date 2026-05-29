@@ -3,10 +3,10 @@ package api
 import (
 	"net/http"
 
-	"github.com/go-chi/chi/v5"
-	chimw "github.com/go-chi/chi/v5/middleware"
 	"github.com/combproject/comb/internal/api/handlers"
 	"github.com/combproject/comb/internal/api/middleware"
+	"github.com/go-chi/chi/v5"
+	chimw "github.com/go-chi/chi/v5/middleware"
 )
 
 func newRouter(s *Server) (http.Handler, *handlers.Handler) {

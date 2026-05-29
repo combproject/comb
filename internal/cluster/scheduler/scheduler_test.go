@@ -62,9 +62,9 @@ type mockStore struct {
 	upserted []*store.TaskPlacement
 }
 
-func (m *mockStore) IsLeader() bool                                  { return true }
-func (m *mockStore) ListNodes() []*store.NodeSpec                    { return m.nodes }
-func (m *mockStore) ListTasks() []*store.TaskPlacement               { return m.tasks }
+func (m *mockStore) IsLeader() bool                    { return true }
+func (m *mockStore) ListNodes() []*store.NodeSpec      { return m.nodes }
+func (m *mockStore) ListTasks() []*store.TaskPlacement { return m.tasks }
 func (m *mockStore) UpsertTask(t *store.TaskPlacement) error {
 	m.upserted = append(m.upserted, t)
 	return nil

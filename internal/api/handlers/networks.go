@@ -11,14 +11,14 @@ import (
 // For now these handlers use a simple in-memory map as a stub.
 
 type networkEntry struct {
-	ID      string
-	Name    string
-	Driver  string
-	Scope   string
-	IPAM    map[string]interface{}
-	Options map[string]string
-	Labels  map[string]string
-	Internal bool
+	ID         string
+	Name       string
+	Driver     string
+	Scope      string
+	IPAM       map[string]interface{}
+	Options    map[string]string
+	Labels     map[string]string
+	Internal   bool
 	Attachable bool
 }
 
@@ -56,13 +56,13 @@ func (h *Handler) ListNetworks(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) CreateNetwork(w http.ResponseWriter, r *http.Request) {
 	var body struct {
-		Name       string            `json:"Name"`
-		Driver     string            `json:"Driver"`
-		Scope      string            `json:"Scope"`
-		Internal   bool              `json:"Internal"`
-		Attachable bool              `json:"Attachable"`
-		Options    map[string]string `json:"Options"`
-		Labels     map[string]string `json:"Labels"`
+		Name       string                 `json:"Name"`
+		Driver     string                 `json:"Driver"`
+		Scope      string                 `json:"Scope"`
+		Internal   bool                   `json:"Internal"`
+		Attachable bool                   `json:"Attachable"`
+		Options    map[string]string      `json:"Options"`
+		Labels     map[string]string      `json:"Labels"`
 		IPAM       map[string]interface{} `json:"IPAM"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
@@ -88,8 +88,8 @@ func (h *Handler) CreateNetwork(w http.ResponseWriter, r *http.Request) {
 	networks[body.Name] = net
 
 	writeJSON(w, http.StatusCreated, map[string]interface{}{
-		"Id":       id,
-		"Warning":  "",
+		"Id":      id,
+		"Warning": "",
 	})
 }
 
@@ -165,6 +165,7 @@ func errorf(format string, args ...interface{}) error {
 }
 
 type simpleError struct{ msg string }
+
 func (e *simpleError) Error() string { return e.msg }
 
 func sprintf(format string, args ...interface{}) string {

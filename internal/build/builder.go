@@ -93,7 +93,7 @@ func New(ctx context.Context, dataDir, containerdSocket, namespace string, log *
 	}
 
 	ctrl, err := control.NewController(control.Opt{
-		SessionManager:  sessionMgr,
+		SessionManager:   sessionMgr,
 		WorkerController: wc,
 		Frontends: map[string]frontend.Frontend{
 			"dockerfile.v0": forwarder.NewGatewayForwarder(wc.Infos(), builder.Build),

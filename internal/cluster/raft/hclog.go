@@ -29,17 +29,17 @@ func (a *hclogAdapter) Log(level hclog.Level, msg string, args ...interface{}) {
 		a.z.Error(msg, fields...)
 	}
 }
-func (a *hclogAdapter) Trace(msg string, args ...interface{})  { a.Log(hclog.Trace, msg, args...) }
-func (a *hclogAdapter) Debug(msg string, args ...interface{})  { a.Log(hclog.Debug, msg, args...) }
-func (a *hclogAdapter) Info(msg string, args ...interface{})   { a.Log(hclog.Info, msg, args...) }
-func (a *hclogAdapter) Warn(msg string, args ...interface{})   { a.Log(hclog.Warn, msg, args...) }
-func (a *hclogAdapter) Error(msg string, args ...interface{})  { a.Log(hclog.Error, msg, args...) }
-func (a *hclogAdapter) IsTrace() bool                          { return true }
-func (a *hclogAdapter) IsDebug() bool                          { return true }
-func (a *hclogAdapter) IsInfo() bool                           { return true }
-func (a *hclogAdapter) IsWarn() bool                           { return true }
-func (a *hclogAdapter) IsError() bool                          { return true }
-func (a *hclogAdapter) ImpliedArgs() []interface{}             { return nil }
+func (a *hclogAdapter) Trace(msg string, args ...interface{}) { a.Log(hclog.Trace, msg, args...) }
+func (a *hclogAdapter) Debug(msg string, args ...interface{}) { a.Log(hclog.Debug, msg, args...) }
+func (a *hclogAdapter) Info(msg string, args ...interface{})  { a.Log(hclog.Info, msg, args...) }
+func (a *hclogAdapter) Warn(msg string, args ...interface{})  { a.Log(hclog.Warn, msg, args...) }
+func (a *hclogAdapter) Error(msg string, args ...interface{}) { a.Log(hclog.Error, msg, args...) }
+func (a *hclogAdapter) IsTrace() bool                         { return true }
+func (a *hclogAdapter) IsDebug() bool                         { return true }
+func (a *hclogAdapter) IsInfo() bool                          { return true }
+func (a *hclogAdapter) IsWarn() bool                          { return true }
+func (a *hclogAdapter) IsError() bool                         { return true }
+func (a *hclogAdapter) ImpliedArgs() []interface{}            { return nil }
 func (a *hclogAdapter) With(args ...interface{}) hclog.Logger {
 	return &hclogAdapter{z: a.z.With(argsToFields(args)...)}
 }

@@ -49,11 +49,11 @@ func (c *Cluster) startTask(ctx context.Context, rt runtime.Runtime, t *store.Ta
 	containerName := fmt.Sprintf("%s.%d", svc.Name, t.Slot)
 
 	cfg := runtime.ContainerConfig{
-		Name:       containerName,
-		Image:      svc.Image,
-		Cmd:        svc.Command,
-		Env:        svc.Env,
-		Labels:     map[string]string{
+		Name:  containerName,
+		Image: svc.Image,
+		Cmd:   svc.Command,
+		Env:   svc.Env,
+		Labels: map[string]string{
 			"comb.service.id":   svc.ID,
 			"comb.service.name": svc.Name,
 			"comb.task.id":      t.ID,

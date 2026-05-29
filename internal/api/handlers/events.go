@@ -52,9 +52,9 @@ func dockerEvent(e events.Event) map[string]interface{} {
 			"ID":         e.ID,
 			"Attributes": e.Attrs,
 		},
-		"scope": "local",
-		"time":  e.Time.Unix(),
-		"timeNano": e.Time.UnixNano(),
+		"scope":      "local",
+		"time":       e.Time.Unix(),
+		"timeNano":   e.Time.UnixNano(),
 		"time_human": e.Time.Format(time.RFC3339),
 	}
 }

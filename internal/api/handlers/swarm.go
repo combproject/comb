@@ -114,8 +114,8 @@ func nodeToDocker(n *store.NodeSpec) map[string]interface{} {
 		state = "drain"
 	}
 	return map[string]interface{}{
-		"ID": n.ID,
-		"Version": map[string]interface{}{"Index": 1},
+		"ID":        n.ID,
+		"Version":   map[string]interface{}{"Index": 1},
 		"CreatedAt": n.UpdatedAt.Format(time.RFC3339Nano),
 		"UpdatedAt": n.UpdatedAt.Format(time.RFC3339Nano),
 		"Spec": map[string]interface{}{
@@ -125,8 +125,8 @@ func nodeToDocker(n *store.NodeSpec) map[string]interface{} {
 			"Availability": state,
 		},
 		"Description": map[string]interface{}{
-			"Hostname": n.Hostname,
-			"Platform": map[string]interface{}{"Architecture": "x86_64", "OS": "linux"},
+			"Hostname":  n.Hostname,
+			"Platform":  map[string]interface{}{"Architecture": "x86_64", "OS": "linux"},
 			"Resources": map[string]interface{}{"NanoCPUs": 0, "MemoryBytes": 0},
 			"Engine":    map[string]interface{}{"EngineVersion": "24.0.0"},
 		},
@@ -136,9 +136,9 @@ func nodeToDocker(n *store.NodeSpec) map[string]interface{} {
 			"Addr":    n.APIAddr,
 		},
 		"ManagerStatus": map[string]interface{}{
-			"Addr":          n.APIAddr,
-			"Leader":        true,
-			"Reachability":  "reachable",
+			"Addr":         n.APIAddr,
+			"Leader":       true,
+			"Reachability": "reachable",
 		},
 	}
 }
@@ -166,8 +166,8 @@ func (h *Handler) CreateService(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var body struct {
-		Name          string `json:"Name"`
-		TaskTemplate  struct {
+		Name         string `json:"Name"`
+		TaskTemplate struct {
 			ContainerSpec struct {
 				Image   string   `json:"Image"`
 				Env     []string `json:"Env"`
@@ -254,8 +254,8 @@ func serviceToDocker(s *store.ServiceSpec, tasks []*store.TaskPlacement) map[str
 		}
 	}
 	return map[string]interface{}{
-		"ID": s.ID,
-		"Version": map[string]interface{}{"Index": 1},
+		"ID":        s.ID,
+		"Version":   map[string]interface{}{"Index": 1},
 		"CreatedAt": s.CreatedAt.Format(time.RFC3339Nano),
 		"UpdatedAt": s.UpdatedAt.Format(time.RFC3339Nano),
 		"Spec": map[string]interface{}{
@@ -311,8 +311,8 @@ func (h *Handler) InspectTask(w http.ResponseWriter, r *http.Request) {
 func taskToDocker(t *store.TaskPlacement) map[string]interface{} {
 	status := string(t.State)
 	return map[string]interface{}{
-		"ID": t.ID,
-		"Version": map[string]interface{}{"Index": 1},
+		"ID":        t.ID,
+		"Version":   map[string]interface{}{"Index": 1},
 		"CreatedAt": t.CreatedAt.Format(time.RFC3339Nano),
 		"UpdatedAt": t.UpdatedAt.Format(time.RFC3339Nano),
 		"Spec": map[string]interface{}{
@@ -322,9 +322,9 @@ func taskToDocker(t *store.TaskPlacement) map[string]interface{} {
 		"Slot":      t.Slot,
 		"NodeID":    t.NodeID,
 		"Status": map[string]interface{}{
-			"Timestamp":   t.UpdatedAt.Format(time.RFC3339Nano),
-			"State":       status,
-			"Message":     t.Error,
+			"Timestamp": t.UpdatedAt.Format(time.RFC3339Nano),
+			"State":     status,
+			"Message":   t.Error,
 			"ContainerStatus": map[string]interface{}{
 				"ContainerID": t.ContainerID,
 			},
@@ -335,16 +335,32 @@ func taskToDocker(t *store.TaskPlacement) map[string]interface{} {
 
 // ─── Secrets / Configs (stubs) ───────────────────────────────────────────────
 
-func (h *Handler) ListSecrets(w http.ResponseWriter, r *http.Request)   { writeJSON(w, http.StatusOK, []interface{}{}) }
-func (h *Handler) CreateSecret(w http.ResponseWriter, r *http.Request)  { writeError(w, http.StatusNotImplemented, errorf("cluster mode not enabled")) }
-func (h *Handler) InspectSecret(w http.ResponseWriter, r *http.Request) { writeError(w, http.StatusNotFound, errorf("secret not found")) }
-func (h *Handler) UpdateSecret(w http.ResponseWriter, r *http.Request)  { writeError(w, http.StatusNotFound, errorf("secret not found")) }
-func (h *Handler) DeleteSecret(w http.ResponseWriter, r *http.Request)  { writeNoContent(w) }
-func (h *Handler) ListConfigs(w http.ResponseWriter, r *http.Request)   { writeJSON(w, http.StatusOK, []interface{}{}) }
-func (h *Handler) CreateConfig(w http.ResponseWriter, r *http.Request)  { writeError(w, http.StatusNotImplemented, errorf("cluster mode not enabled")) }
-func (h *Handler) InspectConfig(w http.ResponseWriter, r *http.Request) { writeError(w, http.StatusNotFound, errorf("config not found")) }
-func (h *Handler) UpdateConfig(w http.ResponseWriter, r *http.Request)  { writeError(w, http.StatusNotFound, errorf("config not found")) }
-func (h *Handler) DeleteConfig(w http.ResponseWriter, r *http.Request)  { writeNoContent(w) }
+func (h *Handler) ListSecrets(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, http.StatusOK, []interface{}{})
+}
+func (h *Handler) CreateSecret(w http.ResponseWriter, r *http.Request) {
+	writeError(w, http.StatusNotImplemented, errorf("cluster mode not enabled"))
+}
+func (h *Handler) InspectSecret(w http.ResponseWriter, r *http.Request) {
+	writeError(w, http.StatusNotFound, errorf("secret not found"))
+}
+func (h *Handler) UpdateSecret(w http.ResponseWriter, r *http.Request) {
+	writeError(w, http.StatusNotFound, errorf("secret not found"))
+}
+func (h *Handler) DeleteSecret(w http.ResponseWriter, r *http.Request) { writeNoContent(w) }
+func (h *Handler) ListConfigs(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, http.StatusOK, []interface{}{})
+}
+func (h *Handler) CreateConfig(w http.ResponseWriter, r *http.Request) {
+	writeError(w, http.StatusNotImplemented, errorf("cluster mode not enabled"))
+}
+func (h *Handler) InspectConfig(w http.ResponseWriter, r *http.Request) {
+	writeError(w, http.StatusNotFound, errorf("config not found"))
+}
+func (h *Handler) UpdateConfig(w http.ResponseWriter, r *http.Request) {
+	writeError(w, http.StatusNotFound, errorf("config not found"))
+}
+func (h *Handler) DeleteConfig(w http.ResponseWriter, r *http.Request) { writeNoContent(w) }
 
 // ─── Build ───────────────────────────────────────────────────────────────────
 

@@ -17,7 +17,7 @@ type Handler struct {
 	cfg     *config.Config
 	rt      runtime.Runtime
 	bus     *events.Bus
-	builder *build.Builder  // nil if not yet initialized
+	builder *build.Builder   // nil if not yet initialized
 	cl      *cluster.Cluster // nil if cluster not enabled
 	log     *zap.Logger
 }

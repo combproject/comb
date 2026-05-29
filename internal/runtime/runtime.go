@@ -32,23 +32,23 @@ type ContainerConfig struct {
 	ExposedPorts map[string]struct{}
 
 	// Host config
-	Binds         []string
-	PortBindings  map[string][]PortBinding
-	NetworkMode   string
-	RestartPolicy RestartPolicy
-	Resources     Resources
-	Privileged    bool
-	CapAdd        []string
-	CapDrop       []string
+	Binds          []string
+	PortBindings   map[string][]PortBinding
+	NetworkMode    string
+	RestartPolicy  RestartPolicy
+	Resources      Resources
+	Privileged     bool
+	CapAdd         []string
+	CapDrop        []string
 	ReadonlyRootfs bool
-	Tmpfs         map[string]string
-	Sysctls       map[string]string
-	ExtraHosts    []string
-	DNS           []string
-	DNSSearch     []string
-	PidMode       string
-	UTSMode       string
-	IpcMode       string
+	Tmpfs          map[string]string
+	Sysctls        map[string]string
+	ExtraHosts     []string
+	DNS            []string
+	DNSSearch      []string
+	PidMode        string
+	UTSMode        string
+	IpcMode        string
 
 	// Network
 	Hostname string
@@ -69,14 +69,14 @@ type RestartPolicy struct {
 }
 
 type Resources struct {
-	Memory            int64
-	MemorySwap        int64
-	NanoCPUs          int64
-	CPUShares         int64
-	CPUPeriod         int64
-	CPUQuota          int64
-	BlkioWeight       uint16
-	PidsLimit         *int64
+	Memory      int64
+	MemorySwap  int64
+	NanoCPUs    int64
+	CPUShares   int64
+	CPUPeriod   int64
+	CPUQuota    int64
+	BlkioWeight uint16
+	PidsLimit   *int64
 }
 
 type NetworkAttachment struct {
@@ -95,38 +95,38 @@ type Mount struct {
 
 // ContainerInfo is the runtime info for a container.
 type ContainerInfo struct {
-	ID         string
-	Name       string
-	Image      string
-	ImageID    string
-	State      ContainerState
-	Status     string
-	CreatedAt  time.Time
-	StartedAt  time.Time
-	FinishedAt time.Time
-	ExitCode   int32
-	Pid        int
-	Config     *ContainerConfig
+	ID              string
+	Name            string
+	Image           string
+	ImageID         string
+	State           ContainerState
+	Status          string
+	CreatedAt       time.Time
+	StartedAt       time.Time
+	FinishedAt      time.Time
+	ExitCode        int32
+	Pid             int
+	Config          *ContainerConfig
 	NetworkSettings *NetworkSettings
-	Mounts     []MountInfo
-	Labels     map[string]string
+	Mounts          []MountInfo
+	Labels          map[string]string
 }
 
 type NetworkSettings struct {
-	IPAddress   string
-	Gateway     string
-	MacAddress  string
-	Ports       map[string][]PortBinding
-	Networks    map[string]EndpointSettings
+	IPAddress  string
+	Gateway    string
+	MacAddress string
+	Ports      map[string][]PortBinding
+	Networks   map[string]EndpointSettings
 }
 
 type EndpointSettings struct {
-	NetworkID   string
-	EndpointID  string
-	Gateway     string
-	IPAddress   string
-	MacAddress  string
-	Aliases     []string
+	NetworkID  string
+	EndpointID string
+	Gateway    string
+	IPAddress  string
+	MacAddress string
+	Aliases    []string
 }
 
 type MountInfo struct {
@@ -163,22 +163,22 @@ type ExecInfo struct {
 
 // Stats holds container resource usage.
 type Stats struct {
-	ContainerID  string
-	Read         time.Time
-	CPUStats     CPUStats
-	MemoryStats  MemoryStats
-	BlkioStats   BlkioStats
-	PidsStats    PidsStats
-	Networks     map[string]NetworkStats
+	ContainerID string
+	Read        time.Time
+	CPUStats    CPUStats
+	MemoryStats MemoryStats
+	BlkioStats  BlkioStats
+	PidsStats   PidsStats
+	Networks    map[string]NetworkStats
 }
 
 type CPUStats struct {
-	TotalUsage        uint64
-	SystemUsage       uint64
-	OnlineCPUs        int
-	PerCPUUsage       []uint64
-	ThrottledPeriods  uint64
-	ThrottledTime     uint64
+	TotalUsage       uint64
+	SystemUsage      uint64
+	OnlineCPUs       int
+	PerCPUUsage      []uint64
+	ThrottledPeriods uint64
+	ThrottledTime    uint64
 }
 
 type MemoryStats struct {
@@ -279,15 +279,15 @@ type LogsOptions struct {
 }
 
 type ImageInfo struct {
-	ID          string
-	RepoTags    []string
-	RepoDigests []string
-	Size        int64
-	VirtualSize int64
-	Created     time.Time
-	Labels      map[string]string
+	ID           string
+	RepoTags     []string
+	RepoDigests  []string
+	Size         int64
+	VirtualSize  int64
+	Created      time.Time
+	Labels       map[string]string
 	Architecture string
-	OS          string
+	OS           string
 }
 
 type ImageHistoryItem struct {

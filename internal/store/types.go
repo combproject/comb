@@ -7,20 +7,20 @@ import "time"
 type NodeState string
 
 const (
-	NodeStateActive  NodeState = "active"
+	NodeStateActive   NodeState = "active"
 	NodeStateDraining NodeState = "draining"
-	NodeStateDown    NodeState = "down"
+	NodeStateDown     NodeState = "down"
 )
 
 // TaskState is the lifecycle state of a scheduled task.
 type TaskState string
 
 const (
-	TaskStatePending   TaskState = "pending"
-	TaskStateAssigned  TaskState = "assigned"
-	TaskStateRunning   TaskState = "running"
-	TaskStateFailed    TaskState = "failed"
-	TaskStateComplete  TaskState = "complete"
+	TaskStatePending  TaskState = "pending"
+	TaskStateAssigned TaskState = "assigned"
+	TaskStateRunning  TaskState = "running"
+	TaskStateFailed   TaskState = "failed"
+	TaskStateComplete TaskState = "complete"
 )
 
 // ServiceMode controls how many replicas are maintained.
@@ -33,18 +33,18 @@ const (
 
 // NodeSpec is the authoritative cluster record for a combd node.
 type NodeSpec struct {
-	ID          string    `json:"id"`
-	Hostname    string    `json:"hostname"`
-	APIAddr     string    `json:"api_addr"`   // host:port or unix socket
-	GossipAddr  string    `json:"gossip_addr"` // host:port for memberlist
-	Labels      map[string]string `json:"labels,omitempty"`
-	State       NodeState `json:"state"`
-	UpdatedAt   time.Time `json:"updated_at"`
+	ID         string            `json:"id"`
+	Hostname   string            `json:"hostname"`
+	APIAddr    string            `json:"api_addr"`    // host:port or unix socket
+	GossipAddr string            `json:"gossip_addr"` // host:port for memberlist
+	Labels     map[string]string `json:"labels,omitempty"`
+	State      NodeState         `json:"state"`
+	UpdatedAt  time.Time         `json:"updated_at"`
 }
 
 // Resources describes CPU/memory capacity or reservation.
 type Resources struct {
-	NanoCPUs    int64 `json:"nano_cpus,omitempty"`   // 1e9 = 1 CPU
+	NanoCPUs    int64 `json:"nano_cpus,omitempty"` // 1e9 = 1 CPU
 	MemoryBytes int64 `json:"memory_bytes,omitempty"`
 }
 
@@ -57,7 +57,7 @@ type PortBinding struct {
 
 // Mount describes a volume or bind mount inside a container.
 type Mount struct {
-	Type     string `json:"type"`   // bind/volume/tmpfs
+	Type     string `json:"type"` // bind/volume/tmpfs
 	Source   string `json:"source"`
 	Target   string `json:"target"`
 	ReadOnly bool   `json:"read_only,omitempty"`
@@ -79,10 +79,10 @@ type ServiceSpec struct {
 		Limits       Resources `json:"limits,omitempty"`
 		Reservations Resources `json:"reservations,omitempty"`
 	} `json:"resources,omitempty"`
-	Networks  []string          `json:"networks,omitempty"`
-	Command   []string          `json:"command,omitempty"`
-	UpdatedAt time.Time         `json:"updated_at"`
-	CreatedAt time.Time         `json:"created_at"`
+	Networks  []string  `json:"networks,omitempty"`
+	Command   []string  `json:"command,omitempty"`
+	UpdatedAt time.Time `json:"updated_at"`
+	CreatedAt time.Time `json:"created_at"`
 }
 
 // TaskPlacement is a committed assignment of one service replica to one node.
@@ -121,11 +121,11 @@ type IPAMAllocation struct {
 
 // ClusterState is the full state held in the Raft FSM.
 type ClusterState struct {
-	Nodes     map[string]*NodeSpec      `json:"nodes"`
-	Services  map[string]*ServiceSpec   `json:"services"`
-	Tasks     map[string]*TaskPlacement `json:"tasks"`
-	Networks  map[string]*NetworkSpec   `json:"networks"`
-	IPAM      map[string]*IPAMAllocation `json:"ipam"`
+	Nodes    map[string]*NodeSpec       `json:"nodes"`
+	Services map[string]*ServiceSpec    `json:"services"`
+	Tasks    map[string]*TaskPlacement  `json:"tasks"`
+	Networks map[string]*NetworkSpec    `json:"networks"`
+	IPAM     map[string]*IPAMAllocation `json:"ipam"`
 }
 
 // NewClusterState returns an initialised empty state.

@@ -15,16 +15,16 @@ import (
 type CommandType uint8
 
 const (
-	CmdUpsertNode     CommandType = iota // NodeSpec
-	CmdRemoveNode                        // nodeID string
-	CmdUpsertService                     // ServiceSpec
-	CmdRemoveService                     // serviceID string
-	CmdUpsertTask                        // TaskPlacement
-	CmdRemoveTask                        // taskID string
-	CmdUpsertNetwork                     // NetworkSpec
-	CmdRemoveNetwork                     // networkID string
-	CmdUpsertIPAM                        // IPAMAllocation
-	CmdReleaseIPAM                       // allocationID string
+	CmdUpsertNode    CommandType = iota // NodeSpec
+	CmdRemoveNode                       // nodeID string
+	CmdUpsertService                    // ServiceSpec
+	CmdRemoveService                    // serviceID string
+	CmdUpsertTask                       // TaskPlacement
+	CmdRemoveTask                       // taskID string
+	CmdUpsertNetwork                    // NetworkSpec
+	CmdRemoveNetwork                    // networkID string
+	CmdUpsertIPAM                       // IPAMAllocation
+	CmdReleaseIPAM                      // allocationID string
 )
 
 // Command is the entry written to the Raft log.
@@ -38,14 +38,14 @@ type FSM struct {
 	mu    sync.RWMutex
 	state *store.ClusterState
 	// watchers are notified on every Apply; closed and replaced each cycle.
-	watchMu  sync.Mutex
-	watchCh  chan struct{}
+	watchMu sync.Mutex
+	watchCh chan struct{}
 }
 
 // NewFSM returns an initialised FSM.
 func NewFSM() *FSM {
 	return &FSM{
-		state:  store.NewClusterState(),
+		state:   store.NewClusterState(),
 		watchCh: make(chan struct{}),
 	}
 }

@@ -6,8 +6,8 @@ import (
 	"io"
 	"net/http"
 
-	"github.com/go-chi/chi/v5"
 	"github.com/combproject/comb/internal/events"
+	"github.com/go-chi/chi/v5"
 )
 
 func (h *Handler) ListImages(w http.ResponseWriter, r *http.Request) {
@@ -76,15 +76,15 @@ func (h *Handler) InspectImage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]interface{}{
-		"Id":          img.ID,
-		"RepoTags":    img.RepoTags,
-		"RepoDigests": img.RepoDigests,
-		"Created":     img.Created.Format("2006-01-02T15:04:05.999999999Z07:00"),
-		"Size":        img.Size,
-		"VirtualSize": img.VirtualSize,
-		"Author":      "",
-		"Comment":     "",
-		"Os":          "linux",
+		"Id":           img.ID,
+		"RepoTags":     img.RepoTags,
+		"RepoDigests":  img.RepoDigests,
+		"Created":      img.Created.Format("2006-01-02T15:04:05.999999999Z07:00"),
+		"Size":         img.Size,
+		"VirtualSize":  img.VirtualSize,
+		"Author":       "",
+		"Comment":      "",
+		"Os":           "linux",
 		"Architecture": img.Architecture,
 		"Labels":       img.Labels,
 		"Parent":       "",

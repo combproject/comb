@@ -37,10 +37,10 @@ func (h *Handler) ListVolumes(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) CreateVolume(w http.ResponseWriter, r *http.Request) {
 	var body struct {
-		Name    string            `json:"Name"`
-		Driver  string            `json:"Driver"`
+		Name       string            `json:"Name"`
+		Driver     string            `json:"Driver"`
 		DriverOpts map[string]string `json:"DriverOpts"`
-		Labels  map[string]string `json:"Labels"`
+		Labels     map[string]string `json:"Labels"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 		writeError(w, http.StatusBadRequest, err)

@@ -19,17 +19,17 @@ func (h *Handler) Ping(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) Version(w http.ResponseWriter, r *http.Request) {
 	hostname, _ := os.Hostname()
 	writeJSON(w, http.StatusOK, map[string]interface{}{
-		"Platform": map[string]string{"Name": "comb"},
-		"Version":  version.Version,
-		"ApiVersion": version.APIVersion,
+		"Platform":      map[string]string{"Name": "comb"},
+		"Version":       version.Version,
+		"ApiVersion":    version.APIVersion,
 		"MinAPIVersion": version.MinAPIVersion,
-		"GitCommit":  "unknown",
-		"GoVersion":  runtime.Version(),
-		"Os":         runtime.GOOS,
-		"Arch":       runtime.GOARCH,
+		"GitCommit":     "unknown",
+		"GoVersion":     runtime.Version(),
+		"Os":            runtime.GOOS,
+		"Arch":          runtime.GOARCH,
 		"KernelVersion": uname(),
-		"BuildTime":  time.Now().Format(time.RFC3339),
-		"Hostname":   hostname,
+		"BuildTime":     time.Now().Format(time.RFC3339),
+		"Hostname":      hostname,
 	})
 }
 
