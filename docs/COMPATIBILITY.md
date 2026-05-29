@@ -18,7 +18,7 @@ Legenda: ✅ implementado · 🟡 parcial · ⛔ stub/ausente
 | Domínio | Cobertura aprox. | Observação |
 |---|---|---|
 | Ciclo de vida de containers | ~85% | Falta aplicar restart policy, port bindings, network mode |
-| Imagens & registry | ~85% | Falta `search` real, `commit`, `distribution inspect` |
+| Imagens & registry | ~90% | Falta `commit` real |
 | Build | ~90% | BuildKit embarcado; falta `build prune` real |
 | Exec / attach / logs | ~70% | Sem attach WebSocket; attach por hijack limitado |
 | Stats / cp / inspect | ~90% | Sólido (cgroup v2) |
@@ -73,8 +73,8 @@ Legenda: ✅ implementado · 🟡 parcial · ⛔ stub/ausente
 | list / inspect / history | ✅ | |
 | tag / remove / prune | ✅ | |
 | load / save | ✅ | |
-| search (`docker search`) | ⛔ | retorna lista vazia |
-| distribution inspect | ⛔ | descriptor vazio |
+| search (`docker search`) | ✅ | consulta Docker Hub (feature 004) |
+| distribution inspect | ✅ | descriptor + plataformas via resolver (feature 004) |
 
 ## Build
 
@@ -148,7 +148,7 @@ Em ordem de impacto para paridade prática no dia a dia:
    *estado* de volumes/redes entre reinícios do daemon.
 3. **Restart policy** e **network mode** aplicados na criação.
 4. **attach/exec com streaming completo** (incl. WebSocket).
-5. `commit`, `export`, `search`, `build prune`.
+5. `commit`, `export`, `build prune`.
 6. **Autenticação + TLS** para expor a API com segurança.
 
 ## O que falta para "100% Swarm" (cluster)

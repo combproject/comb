@@ -71,7 +71,7 @@ nicho.
 - **commit** real (snapshot → imagem).
   - Arquivos: `internal/api/handlers/images.go` (`CommitContainer`), runtime.
 - **export** de container (`GET /containers/{id}/export`).
-- **search** em registries e **distribution inspect** reais.
+- ~~**search** em registries e **distribution inspect** reais.~~ ✅ feito (feature 004).
 - ~~**system/df** com dados reais (uso de imagens/containers/volumes).~~ ✅ feito
   (`internal/api/handlers/system.go` → `computeSystemDF`).
 - **build prune** real.

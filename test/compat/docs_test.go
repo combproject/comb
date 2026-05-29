@@ -23,11 +23,9 @@ func TestCompatibilityDocReconciles(t *testing.T) {
 		"attach via WebSocket",
 		"commit",
 		"export",
-		"search",
 		"port publishing",
 		"restart policy",
 		"network mode",
-		"distribution inspect",
 		"build prune",
 	}
 

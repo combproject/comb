@@ -48,8 +48,8 @@ func Catalogue() []CatalogueEntry {
 		// Images
 		{Area: "images", Operation: "GET /images/json", Expected: StatusPass},
 		{Area: "images", Operation: "POST /images/create (pull)", Expected: StatusPass, Note: "ref normalized; live mode"},
-		{Area: "images", Operation: "GET /images/search", Expected: StatusFail, Note: "empty results"},
-		{Area: "images", Operation: "GET /distribution/{name}/json", Expected: StatusFail, Note: "empty descriptor"},
+		{Area: "images", Operation: "GET /images/search", Expected: StatusPass, Note: "Docker Hub search (feature 004); live mode"},
+		{Area: "images", Operation: "GET /distribution/{name}/json", Expected: StatusPass, Note: "real descriptor via resolver (feature 004); live mode"},
 		{Area: "images", Operation: "POST /commit", Expected: StatusFail, Note: "fake digest"},
 
 		// Build

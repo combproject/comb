@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"strconv"
 	"strings"
 
 	"github.com/combproject/comb/internal/events"
@@ -205,8 +206,33 @@ func (h *Handler) LoadImage(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) SearchImages(w http.ResponseWriter, r *http.Request) {
-	// Stub: searching external registry not implemented.
-	writeJSON(w, http.StatusOK, []interface{}{})
+	term := r.URL.Query().Get("term")
+	if term == "" {
+		writeError(w, http.StatusBadRequest, fmt.Errorf("term is required"))
+		return
+	}
+	limit := 25
+	if l := r.URL.Query().Get("limit"); l != "" {
+		if n, err := strconv.Atoi(l); err == nil && n > 0 {
+			limit = n
+		}
+	}
+	results, err := h.rt.SearchImages(r.Context(), term, limit)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return
+	}
+	out := make([]map[string]interface{}, 0, len(results))
+	for _, x := range results {
+		out = append(out, map[string]interface{}{
+			"name":         x.Name,
+			"description":  x.Description,
+			"is_official":  x.IsOfficial,
+			"is_automated": x.IsAutomated,
+			"star_count":   x.StarCount,
+		})
+	}
+	writeJSON(w, http.StatusOK, out)
 }
 
 func (h *Handler) PruneImages(w http.ResponseWriter, r *http.Request) {
@@ -252,14 +278,26 @@ func (h *Handler) CommitContainer(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) DistributionInspect(w http.ResponseWriter, r *http.Request) {
 	name := chi.URLParam(r, "name")
-	_ = name
+	info, err := h.rt.DistributionInspect(r.Context(), name)
+	if err != nil {
+		writeError(w, http.StatusNotFound, err)
+		return
+	}
+	platforms := make([]map[string]interface{}, 0, len(info.Platforms))
+	for _, p := range info.Platforms {
+		platforms = append(platforms, map[string]interface{}{
+			"architecture": p.Architecture,
+			"os":           p.OS,
+			"variant":      p.Variant,
+		})
+	}
 	writeJSON(w, http.StatusOK, map[string]interface{}{
 		"Descriptor": map[string]interface{}{
-			"MediaType": "application/vnd.oci.image.manifest.v1+json",
-			"Digest":    "",
-			"Size":      0,
+			"mediaType": info.Descriptor.MediaType,
+			"digest":    info.Descriptor.Digest,
+			"size":      info.Descriptor.Size,
 		},
-		"Platforms": []interface{}{},
+		"Platforms": platforms,
 	})
 }
 

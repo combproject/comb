@@ -70,6 +70,12 @@ func (fakeRuntime) InspectExec(context.Context, string) (*runtime.ExecInfo, erro
 func (fakeRuntime) ResizeExecTTY(context.Context, string, uint, uint) error { return notFound("exec") }
 func (fakeRuntime) PullImage(context.Context, string, io.Writer) error      { return errMock }
 func (fakeRuntime) PushImage(context.Context, string, io.Writer) error      { return errMock }
+func (fakeRuntime) SearchImages(context.Context, string, int) ([]runtime.ImageSearchResult, error) {
+	return nil, errMock
+}
+func (fakeRuntime) DistributionInspect(context.Context, string) (runtime.DistributionInfo, error) {
+	return runtime.DistributionInfo{}, errMock
+}
 func (fakeRuntime) ListImages(context.Context, map[string][]string) ([]*runtime.ImageInfo, error) {
 	return []*runtime.ImageInfo{}, nil
 }

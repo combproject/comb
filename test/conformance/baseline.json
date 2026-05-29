@@ -23,8 +23,8 @@
     "exec.post_exec_id_start_hijack_framing": "env",
     "images.get_images_json": "pass",
     "images.post_images_create_pull": "pass",
-    "images.get_images_search": "fail",
-    "images.get_distribution_name_json": "fail",
+    "images.get_images_search": "pass",
+    "images.get_distribution_name_json": "pass",
     "images.post_commit": "fail",
     "build.post_build": "env",
     "build.post_build_prune": "fail"

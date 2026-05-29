@@ -253,6 +253,8 @@ type Runtime interface {
 	SaveImage(ctx context.Context, refs []string, w io.Writer) error
 	ImageHistory(ctx context.Context, ref string) ([]*ImageHistoryItem, error)
 	PruneImages(ctx context.Context, filters map[string][]string) ([]string, uint64, error)
+	SearchImages(ctx context.Context, term string, limit int) ([]ImageSearchResult, error)
+	DistributionInspect(ctx context.Context, ref string) (DistributionInfo, error)
 
 	// Archive (docker cp)
 	CopyFromContainer(ctx context.Context, id, path string) (io.ReadCloser, ContainerPathStat, error)
@@ -288,6 +290,33 @@ type ImageInfo struct {
 	Labels       map[string]string
 	Architecture string
 	OS           string
+}
+
+// ImageSearchResult is a single hit from a registry search (GET /images/search).
+type ImageSearchResult struct {
+	Name        string
+	Description string
+	IsOfficial  bool
+	IsAutomated bool
+	StarCount   int
+}
+
+// DistributionInfo describes a remote image manifest (GET /distribution/{name}/json).
+type DistributionInfo struct {
+	Descriptor OCIDescriptor
+	Platforms  []OCIPlatform
+}
+
+type OCIDescriptor struct {
+	MediaType string
+	Digest    string
+	Size      int64
+}
+
+type OCIPlatform struct {
+	Architecture string
+	OS           string
+	Variant      string
 }
 
 type ImageHistoryItem struct {
