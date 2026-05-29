@@ -17,7 +17,9 @@ nicho.
 - ✅ **Fase 2 — Build:** BuildKit embarcado. **Concluída.**
 - 🟡 **Fase 3 — Cluster Hive:** Raft + gossip + scheduler existem; endpoints e
   CLI parciais. **Em andamento.**
-- ⛔ **Fase 1 — Networking/Volumes:** ainda stubs. **Bloqueador principal.**
+- 🟡 **Fase 1 — Networking/Volumes:** volumes nomeados (feature 002) e bridge +
+  port publishing (feature 006) prontos; faltam redes definidas pelo usuário e
+  persistência de estado.
 
 > Observação: a numeração das "fases" no código (Fase 1 = networks, Fase 2 =
 > build, etc.) é histórica. O roadmap abaixo reorganiza por prioridade de
@@ -29,16 +31,16 @@ nicho.
 
 **Objetivo:** `docker run` com rede e volumes funciona como no Docker.
 
-### 1.1 Networking de container (bridge + IPAM)
-- Criar bridge `comb0`, alocar subnet, configurar veth pairs e iptables/nftables
-  para NAT e port publishing.
-- Opção: integrar **CNI** (plugins já vêm via dependências do containerd) em vez
-  de implementar bridge na mão — caminho mais rápido e robusto.
-- Aplicar `NetworkMode`, `Networks`, `PortBindings` na criação do container.
-- Arquivos: `internal/runtime/containers.go` (`CreateContainer`),
-  novo `internal/network/` (driver bridge/CNI), `internal/api/handlers/networks.go`.
-- **Pronto quando:** `docker run -p 8080:80 nginx` serve na porta do host e
-  containers na mesma rede se resolvem por nome.
+### 1.1 Networking de container (bridge + IPAM) — ✅ feito (feature 006)
+- ~~Criar bridge `comb0`, alocar subnet, configurar veth pairs e iptables para
+  NAT e port publishing.~~ ✅ bridge hand-rolled via netlink + iptables DNAT
+  (sem dependência de plugins CNI; `/opt/cni/bin` ausente no host alvo).
+- ~~Aplicar `NetworkMode` (host/none/bridge) e `PortBindings` no start.~~ ✅
+- Arquivos: `internal/network/` (bridge + IPAM + iptables),
+  `internal/runtime/containers.go` (attach/detach + `NetworkSettings`).
+- **Pronto quando:** ~~`docker run -p 8080:80` serve na porta do host~~ ✅.
+- **Falta (Fase 2):** redes definidas pelo usuário (`docker network create` com
+  bridge real, `NetworkMode=<nome>`, connect/disconnect) e DNS embutido.
 
 ### 1.2 Persistência de redes e volumes
 - Substituir os mapas in-memory (`networks`, `volumeStore`) por um store

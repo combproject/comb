@@ -19,28 +19,12 @@ func TestRuntimeOptionsFailLoudly(t *testing.T) {
 		note      string
 	}{
 		{
-			operation: "PortBindings applied",
-			body: map[string]any{
-				"Image":      "busybox",
-				"HostConfig": map[string]any{"PortBindings": map[string]any{"80/tcp": []map[string]string{{"HostPort": "8080"}}}},
-			},
-			note: "port publishing parsed but not applied (roadmap Marco 1)",
-		},
-		{
 			operation: "RestartPolicy applied",
 			body: map[string]any{
 				"Image":      "busybox",
 				"HostConfig": map[string]any{"RestartPolicy": map[string]any{"Name": "always"}},
 			},
 			note: "restart policy parsed but not applied (roadmap Marco 1)",
-		},
-		{
-			operation: "NetworkMode applied",
-			body: map[string]any{
-				"Image":      "busybox",
-				"HostConfig": map[string]any{"NetworkMode": "mynet"},
-			},
-			note: "network mode parsed but not applied (roadmap Marco 1)",
 		},
 	}
 

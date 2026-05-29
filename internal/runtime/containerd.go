@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/combproject/comb/internal/network"
 	"github.com/containerd/containerd/v2/client"
 	"github.com/containerd/containerd/v2/pkg/namespaces"
 	"go.uber.org/zap"
@@ -16,6 +17,7 @@ const combNamespace = "comb"
 type ContainerdRuntime struct {
 	client *client.Client
 	log    *zap.Logger
+	net    *network.Manager
 }
 
 // NewContainerdRuntime connects to containerd at socketPath.
@@ -37,7 +39,23 @@ func NewContainerdRuntime(ctx context.Context, socketPath string, log *zap.Logge
 	}
 
 	log.Info("connected to containerd", zap.String("socket", socketPath))
-	return &ContainerdRuntime{client: c, log: log}, nil
+
+	rt := &ContainerdRuntime{client: c, log: log}
+
+	// Best-effort default bridge setup; networking is disabled (not fatal) if
+	// the host environment does not permit it.
+	if nm, nerr := network.NewManager(log); nerr != nil {
+		log.Warn("network manager init failed; container networking disabled", zap.Error(nerr))
+	} else {
+		if err := nm.Ensure(); err != nil {
+			log.Warn("bridge setup failed; container networking disabled", zap.Error(err))
+		} else {
+			log.Info("default bridge ready", zap.String("bridge", network.DefaultBridge), zap.String("subnet", network.DefaultSubnet))
+		}
+		rt.net = nm
+	}
+
+	return rt, nil
 }
 
 func (r *ContainerdRuntime) ctx(ctx context.Context) context.Context {

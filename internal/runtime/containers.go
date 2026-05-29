@@ -10,6 +10,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/combproject/comb/internal/network"
 	"github.com/containerd/containerd/v2/client"
 	"github.com/containerd/containerd/v2/core/containers"
 	"github.com/containerd/containerd/v2/pkg/cio"
@@ -58,6 +59,12 @@ func (r *ContainerdRuntime) CreateContainer(ctx context.Context, cfg *ContainerC
 	}
 	if len(cfg.CapDrop) > 0 {
 		specOpts = append(specOpts, oci.WithDroppedCapabilities(cfg.CapDrop))
+	}
+
+	// Network namespace: "host" shares the host netns; default/bridge/none keep
+	// the runc-default isolated netns (bridge attach happens at start).
+	if strings.EqualFold(cfg.NetworkMode, "host") {
+		specOpts = append(specOpts, oci.WithHostNamespace(specs.NetworkNamespace))
 	}
 
 	// Mounts
@@ -198,7 +205,71 @@ func (r *ContainerdRuntime) StartContainer(ctx context.Context, id string) error
 		task.Delete(ctx)
 		return fmt.Errorf("start task: %w", err)
 	}
+
+	r.setupNetworking(ctx, ctr, id, int(task.Pid()))
 	return nil
+}
+
+// setupNetworking attaches a started container to the default bridge and
+// applies its published ports. It is best-effort: failures are logged but do
+// not fail the start (host/none modes and missing network manager are no-ops).
+func (r *ContainerdRuntime) setupNetworking(ctx context.Context, ctr client.Container, id string, pid int) {
+	if r.net == nil || !r.net.Ready() {
+		return
+	}
+	cfg := r.loadConfig(ctx, ctr)
+	if cfg == nil {
+		return
+	}
+	switch strings.ToLower(cfg.NetworkMode) {
+	case "host", "none":
+		return
+	}
+
+	requested := ""
+	if cfg.Networks != nil {
+		for _, na := range cfg.Networks {
+			if na.IPAddress != "" {
+				requested = na.IPAddress
+				break
+			}
+		}
+	}
+
+	ep, err := r.net.Attach(id, pid, requested)
+	if err != nil {
+		r.log.Warn("network attach failed", zap.String("id", id), zap.Error(err))
+		return
+	}
+	if len(cfg.PortBindings) > 0 {
+		binds := make(map[string][]network.PortBinding, len(cfg.PortBindings))
+		for portProto, pbs := range cfg.PortBindings {
+			for _, pb := range pbs {
+				binds[portProto] = append(binds[portProto], network.PortBinding{HostIP: pb.HostIP, HostPort: pb.HostPort})
+			}
+		}
+		if err := r.net.PublishPorts(id, binds); err != nil {
+			r.log.Warn("port publishing failed", zap.String("id", id), zap.Error(err))
+		}
+	}
+	r.log.Info("container networked", zap.String("id", id), zap.String("ip", ep.IP.String()))
+}
+
+// loadConfig reads the stored creation config from the comb.config label.
+func (r *ContainerdRuntime) loadConfig(ctx context.Context, ctr client.Container) *ContainerConfig {
+	meta, err := ctr.Info(ctx)
+	if err != nil {
+		return nil
+	}
+	cfgJSON, ok := meta.Labels["comb.config"]
+	if !ok {
+		return nil
+	}
+	var cc ContainerConfig
+	if json.Unmarshal([]byte(cfgJSON), &cc) != nil {
+		return nil
+	}
+	return &cc
 }
 
 func (r *ContainerdRuntime) StopContainer(ctx context.Context, id, stopSignal string, timeout *int) error {
@@ -238,6 +309,9 @@ func (r *ContainerdRuntime) StopContainer(ctx context.Context, id, stopSignal st
 	case <-time.After(waitTimeout):
 		task.Kill(ctx, syscall.SIGKILL)
 		<-waitCh
+	}
+	if r.net != nil {
+		r.net.Detach(id)
 	}
 	_, err = task.Delete(ctx)
 	return err
@@ -290,6 +364,10 @@ func (r *ContainerdRuntime) RemoveContainer(ctx context.Context, id string, forc
 			}
 		}
 		task.Delete(ctx)
+	}
+
+	if r.net != nil {
+		r.net.Detach(id)
 	}
 
 	return ctr.Delete(ctx, client.WithSnapshotCleanup)
@@ -395,7 +473,42 @@ func (r *ContainerdRuntime) containerToInfo(ctx context.Context, ctr client.Cont
 		}
 	}
 
+	// Real network settings from the active bridge endpoint (feature 006).
+	if r.net != nil && info.State == StateRunning {
+		if ep := r.net.Endpoint(ctr.ID()); ep != nil {
+			ns := &NetworkSettings{
+				IPAddress:  ep.IP.String(),
+				Gateway:    ep.Gateway.String(),
+				MacAddress: ep.MAC,
+				Ports:      map[string][]PortBinding{},
+				Networks: map[string]EndpointSettings{
+					"bridge": {
+						NetworkID:  network.DefaultBridge,
+						Gateway:    ep.Gateway.String(),
+						IPAddress:  ep.IP.String(),
+						MacAddress: ep.MAC,
+					},
+				},
+			}
+			for _, pm := range ep.Ports {
+				key := fmt.Sprintf("%d/%s", pm.ContainerPort, pm.Proto)
+				ns.Ports[key] = append(ns.Ports[key], PortBinding{
+					HostIP:   defaultHostIP(pm.HostIP),
+					HostPort: strconv.Itoa(pm.HostPort),
+				})
+			}
+			info.NetworkSettings = ns
+		}
+	}
+
 	return info, nil
+}
+
+func defaultHostIP(ip string) string {
+	if ip == "" {
+		return "0.0.0.0"
+	}
+	return ip
 }
 
 // volumeNameFromPath extracts the volume name from a resolved named-volume host

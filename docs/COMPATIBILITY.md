@@ -5,9 +5,10 @@ Este documento responde à pergunta: **quão perto o Comb está de ser uma vers�
 
 Resumo executivo: o Comb já cobre o **núcleo do Docker Engine de nó único**
 (containers, imagens, build, exec, logs, stats, cp) com fidelidade boa, porque
-delega ao containerd e ao BuildKit. As maiores lacunas estão em **networking**,
-**persistência de volumes/redes**, **políticas de runtime** (port publishing,
-restart policy) e na **orquestração** (Hive/Swarm), que ainda é parcial.
+delega ao containerd e ao BuildKit. Networking básico (bridge + port publishing)
+já funciona (feature 006); as maiores lacunas restantes estão em **redes
+definidas pelo usuário**, **persistência de volumes/redes**, **restart policy** e
+na **orquestração** (Hive/Swarm), que ainda é parcial.
 
 Legenda: ✅ implementado · 🟡 parcial · ⛔ stub/ausente
 
@@ -22,7 +23,7 @@ Legenda: ✅ implementado · 🟡 parcial · ⛔ stub/ausente
 | Build | ~90% | BuildKit embarcado; falta `build prune` real |
 | Exec / attach / logs | ~70% | Sem attach WebSocket; attach por hijack limitado |
 | Stats / cp / inspect | ~90% | Sólido (cgroup v2) |
-| Networking | ~10% | Apenas stub in-memory; sem CNI/bridge |
+| Networking | ~70% | Bridge real + port publishing (feature 006); falta redes definidas pelo usuário |
 | Volumes | ~65% | Cria diretório; estado in-memory; volumes nomeados montam e persistem |
 | Eventos / system | ~80% | `/events` SSE ok; `system/df` agregando dados reais |
 | Orquestração (Swarm/Hive) | ~35% | Raft + scheduler existem; muitos endpoints stub |
@@ -55,7 +56,7 @@ Legenda: ✅ implementado · 🟡 parcial · ⛔ stub/ausente
 | commit | ✅ | diff de snapshot → nova layer + manifesto (feature 005) |
 | export | ✅ | tar do rootfs via temp mount (feature 005) |
 | changes | 🟡 | |
-| **port publishing (`-p`)** | ⛔ | parseado, **não aplicado** |
+| **port publishing (`-p`)** | ✅ | DNAT via iptables (feature 006) |
 | **restart policy (`--restart`)** | ⛔ | parseado, **não aplicado** |
 | **network mode (`--network`)** | ⛔ | parseado, **não aplicado** |
 | DNS / extra hosts / tmpfs / sysctls | ⛔ | parseados, **não aplicados** |
@@ -89,10 +90,10 @@ Legenda: ✅ implementado · 🟡 parcial · ⛔ stub/ausente
 | Recurso | Status | Detalhe |
 |---|---|---|
 | list / create / inspect / remove | 🟡 | mapa **in-memory**; perde estado no restart |
-| redes default (bridge/host/none) | 🟡 | existem no mapa, sem efeito real |
-| connect / disconnect | ⛔ | no-ops |
-| bridge real / CNI / IPAM | ⛔ | ausente |
-| port publishing | ⛔ | ausente |
+| redes default (bridge/host/none) | ✅ | bridge `comb0` real; `host`/`none` aplicados (feature 006) |
+| connect / disconnect | ⛔ | no-ops (redes definidas pelo usuário — Fase 2) |
+| bridge real + IPAM | ✅ | bridge `comb0` (172.18.0.0/16) hand-rolled via netlink (feature 006) |
+| port publishing (`-p`) | ✅ | DNAT via iptables (feature 006) |
 | overlay (multi-host) | ⛔ | ausente |
 
 ## Volumes
@@ -142,11 +143,12 @@ Legenda: ✅ implementado · 🟡 parcial · ⛔ stub/ausente
 
 Em ordem de impacto para paridade prática no dia a dia:
 
-1. **Networking de container real** (bridge + IPAM + port publishing). Hoje é o
-   maior bloqueador: `docker run -p` não expõe portas.
+1. ~~**Networking de container real** (bridge + IPAM + port publishing)~~ ✅
+   (feature 006): bridge `comb0` + `docker run -p`. Falta **redes definidas pelo
+   usuário** (`docker network create` com bridge real + connect/disconnect).
 2. ~~**Volumes nomeados montáveis**~~ ✅ (feature 002); falta persistência do
    *estado* de volumes/redes entre reinícios do daemon.
-3. **Restart policy** e **network mode** aplicados na criação.
+3. **Restart policy** aplicada na criação.
 4. **attach/exec com streaming completo** (incl. WebSocket).
 5. `build prune` (poda do cache de build).
 6. **Autenticação + TLS** para expor a API com segurança.

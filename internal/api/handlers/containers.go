@@ -734,27 +734,64 @@ func containerDetail(c *runtime.ContainerInfo) map[string]interface{} {
 			"OnBuild":      nil,
 			"Labels":       c.Labels,
 		},
-		"NetworkSettings": map[string]interface{}{
-			"Bridge":                 "",
-			"SandboxID":              "",
-			"HairpinMode":            false,
-			"LinkLocalIPv6Address":   "",
-			"LinkLocalIPv6PrefixLen": 0,
-			"SandboxKey":             "",
-			"SecondaryIPAddresses":   nil,
-			"SecondaryIPv6Addresses": nil,
-			"EndpointID":             "",
-			"Gateway":                "",
-			"GlobalIPv6Address":      "",
-			"GlobalIPv6PrefixLen":    0,
-			"IPAddress":              "",
-			"IPPrefixLen":            0,
-			"IPv6Gateway":            "",
-			"MacAddress":             "",
-			"Networks":               map[string]interface{}{},
-			"Ports":                  map[string]interface{}{},
-		},
+		"NetworkSettings": networkSettingsJSON(c.NetworkSettings),
 	}
+}
+
+// networkSettingsJSON renders runtime network settings into the Docker
+// NetworkSettings shape, defaulting to empty values when networking is absent.
+func networkSettingsJSON(ns *runtime.NetworkSettings) map[string]interface{} {
+	out := map[string]interface{}{
+		"Bridge":                 "",
+		"SandboxID":              "",
+		"HairpinMode":            false,
+		"LinkLocalIPv6Address":   "",
+		"LinkLocalIPv6PrefixLen": 0,
+		"SandboxKey":             "",
+		"SecondaryIPAddresses":   nil,
+		"SecondaryIPv6Addresses": nil,
+		"EndpointID":             "",
+		"Gateway":                "",
+		"GlobalIPv6Address":      "",
+		"GlobalIPv6PrefixLen":    0,
+		"IPAddress":              "",
+		"IPPrefixLen":            0,
+		"IPv6Gateway":            "",
+		"MacAddress":             "",
+		"Networks":               map[string]interface{}{},
+		"Ports":                  map[string]interface{}{},
+	}
+	if ns == nil {
+		return out
+	}
+	out["Gateway"] = ns.Gateway
+	out["IPAddress"] = ns.IPAddress
+	out["MacAddress"] = ns.MacAddress
+
+	ports := map[string]interface{}{}
+	for key, binds := range ns.Ports {
+		arr := make([]map[string]interface{}, 0, len(binds))
+		for _, b := range binds {
+			arr = append(arr, map[string]interface{}{"HostIp": b.HostIP, "HostPort": b.HostPort})
+		}
+		ports[key] = arr
+	}
+	out["Ports"] = ports
+
+	nets := map[string]interface{}{}
+	for name, ep := range ns.Networks {
+		nets[name] = map[string]interface{}{
+			"NetworkID":   ep.NetworkID,
+			"EndpointID":  ep.EndpointID,
+			"Gateway":     ep.Gateway,
+			"IPAddress":   ep.IPAddress,
+			"MacAddress":  ep.MacAddress,
+			"Aliases":     ep.Aliases,
+			"IPPrefixLen": 16,
+		}
+	}
+	out["Networks"] = nets
+	return out
 }
 
 func mountsJSON(mounts []runtime.MountInfo) []map[string]interface{} {
