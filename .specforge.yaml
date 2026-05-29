@@ -1,14 +1,14 @@
-stack: api-fastapi
+stack: go-containerd-daemon
 projectName: comb
 templateSource: AP-DIGITAL-SERVICES/spec-templates
 templateBranch: main
 specsDir: specs
 decisions:
-  caching: none
+  caching: in-memory
   queue: none
-  streaming: none
-  backgroundJobs: none
+  streaming: sse
+  backgroundJobs: reconciler
   search: none
-  fileStorage: none
+  fileStorage: local
   apiStyle: rest
-  authStrategy: jwt
+  authStrategy: none
