@@ -121,6 +121,42 @@ type NetworkSettings struct {
 	Networks   map[string]EndpointSettings
 }
 
+// CreateNetworkRequest is the runtime-level request to create a network.
+type CreateNetworkRequest struct {
+	Name       string
+	Driver     string
+	Subnet     string
+	Gateway    string
+	Internal   bool
+	Attachable bool
+	Options    map[string]string
+	Labels     map[string]string
+}
+
+// NetworkSummary is the runtime-level read model for a network.
+type NetworkSummary struct {
+	ID         string
+	Name       string
+	Driver     string
+	Scope      string
+	Subnet     string
+	Gateway    string
+	Internal   bool
+	Attachable bool
+	Options    map[string]string
+	Labels     map[string]string
+	Created    time.Time
+	Containers map[string]NetworkEndpoint
+}
+
+// NetworkEndpoint summarizes a container attached to a network.
+type NetworkEndpoint struct {
+	Name        string
+	EndpointID  string
+	IPv4Address string
+	MacAddress  string
+}
+
 type EndpointSettings struct {
 	NetworkID  string
 	EndpointID string
@@ -258,6 +294,13 @@ type Runtime interface {
 	DistributionInspect(ctx context.Context, ref string) (DistributionInfo, error)
 	CommitContainer(ctx context.Context, containerID, ref, comment, author string) (string, error)
 	ExportContainer(ctx context.Context, id string, w io.Writer) error
+
+	CreateNetwork(ctx context.Context, req CreateNetworkRequest) (string, error)
+	ListNetworks(ctx context.Context) ([]NetworkSummary, error)
+	InspectNetwork(ctx context.Context, key string) (*NetworkSummary, error)
+	RemoveNetwork(ctx context.Context, key string) error
+	ConnectNetwork(ctx context.Context, netKey, containerID, ipv4 string) error
+	DisconnectNetwork(ctx context.Context, netKey, containerID string, force bool) error
 
 	// Archive (docker cp)
 	CopyFromContainer(ctx context.Context, id, path string) (io.ReadCloser, ContainerPathStat, error)

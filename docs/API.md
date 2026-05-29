@@ -93,13 +93,13 @@ Legenda: ✅ funcional · 🟡 parcial · ⛔ stub/501. Detalhes de cada lacuna 
 
 | Método | Rota | Handler | Status |
 |---|---|---|---|
-| GET | `/networks` | `ListNetworks` | 🟡 |
-| POST | `/networks/create` | `CreateNetwork` | 🟡 |
-| POST | `/networks/prune` | `PruneNetworks` | 🟡 |
-| GET | `/networks/{id}` | `InspectNetwork` | 🟡 |
-| DELETE | `/networks/{id}` | `RemoveNetwork` | 🟡 |
-| POST | `/networks/{id}/connect` | `ConnectNetwork` | ⛔ |
-| POST | `/networks/{id}/disconnect` | `DisconnectNetwork` | ⛔ |
+| GET | `/networks` | `ListNetworks` | ✅ |
+| POST | `/networks/create` | `CreateNetwork` | ✅ |
+| POST | `/networks/prune` | `PruneNetworks` | ✅ |
+| GET | `/networks/{id}` | `InspectNetwork` | ✅ |
+| DELETE | `/networks/{id}` | `RemoveNetwork` | ✅ |
+| POST | `/networks/{id}/connect` | `ConnectNetwork` | ✅ |
+| POST | `/networks/{id}/disconnect` | `DisconnectNetwork` | ✅ |
 
 > Estado in-memory; sem efeito real de rede. Veja roadmap Marco 1.
 

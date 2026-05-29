@@ -1,9 +1,13 @@
-// Package network implements comb's local container networking: a Linux bridge
+// Package network implements comb's local container networking: Linux bridges
 // with veth-pair attachments, simple IPAM, and port publishing via iptables.
 //
 // It is intentionally CNI-free (the host need not ship /opt/cni/bin plugins):
-// the bridge and veths are managed directly with netlink, and published ports
-// are wired with iptables DNAT rules.
+// bridges and veths are managed directly with netlink, and published ports are
+// wired with iptables DNAT rules plus a userland proxy for loopback access.
+//
+// A single default bridge ("bridge" → comb0) is created at Ensure; additional
+// user-defined bridge networks (feature 008) are created on demand and get
+// their own /24 subnet and br-<id> bridge.
 package network
 
 import (
@@ -14,6 +18,7 @@ import (
 	"net"
 	"os"
 	"sync"
+	"time"
 
 	"github.com/vishvananda/netlink"
 	"github.com/vishvananda/netns"
@@ -27,6 +32,10 @@ const (
 	DefaultSubnet = "172.18.0.0/16"
 	// DefaultGateway is the bridge address / container default gateway.
 	DefaultGateway = "172.18.0.1"
+	// defaultNetworkID is the stable id/name of the default bridge network.
+	defaultNetworkID = "bridge"
+	// userSubnetBase is the /16 from which user-defined /24 networks are carved.
+	userSubnetBase = "172.19.0.0/16"
 )
 
 // PortBinding describes a single published port (host side).
@@ -43,9 +52,12 @@ type PortMap struct {
 	ContainerPort int
 }
 
-// Endpoint is a container's attachment to the bridge.
+// Endpoint is a container's attachment to one network.
 type Endpoint struct {
 	ContainerID string
+	NetworkID   string
+	NetworkName string
+	IfName      string // eth0, eth1, ...
 	IP          net.IP
 	Gateway     net.IP
 	MAC         string
@@ -55,133 +67,411 @@ type Endpoint struct {
 	proxies     []*tcpProxy
 }
 
-// Manager owns the default bridge, IPAM, and active endpoints.
+// netDef is an internal definition of a managed network.
+type netDef struct {
+	id       string
+	name     string
+	driver   string // bridge | host | null
+	bridge   string // ifname (empty for host/none)
+	ipnet    *net.IPNet
+	gateway  net.IP
+	internal bool
+	options  map[string]string
+	labels   map[string]string
+	created  time.Time
+	used     map[string]bool // allocated IPs in this network
+}
+
+// NetworkContainer summarizes a container attached to a network.
+type NetworkContainer struct {
+	Name        string
+	EndpointID  string
+	IPv4Address string
+	MacAddress  string
+}
+
+// NetworkInfo is the read model returned to the API layer.
+type NetworkInfo struct {
+	ID         string
+	Name       string
+	Driver     string
+	Scope      string
+	Subnet     string
+	Gateway    string
+	Internal   bool
+	Attachable bool
+	Options    map[string]string
+	Labels     map[string]string
+	Created    time.Time
+	Containers map[string]NetworkContainer
+}
+
+// Manager owns the managed networks, IPAM, and active endpoints.
 type Manager struct {
 	mu        sync.Mutex
-	bridge    string
-	ipnet     *net.IPNet
-	gateway   net.IP
 	ready     bool
-	used      map[string]bool      // ip string -> allocated
-	endpoints map[string]*Endpoint // containerID -> endpoint
+	nets      map[string]*netDef     // by id
+	byName    map[string]string      // name -> id
+	endpoints map[string][]*Endpoint // containerID -> endpoints (one per network)
+	subnetIdx int                    // next user /24 offset
 	log       *zap.Logger
 }
 
-// NewManager builds a Manager for the default bridge. It does not touch the
-// kernel until Ensure is called.
+// NewManager builds a Manager. It does not touch the kernel until Ensure.
 func NewManager(log *zap.Logger) (*Manager, error) {
-	_, ipnet, err := net.ParseCIDR(DefaultSubnet)
-	if err != nil {
-		return nil, err
-	}
 	return &Manager{
-		bridge:    DefaultBridge,
-		ipnet:     ipnet,
-		gateway:   net.ParseIP(DefaultGateway).To4(),
-		used:      map[string]bool{},
-		endpoints: map[string]*Endpoint{},
+		nets:      map[string]*netDef{},
+		byName:    map[string]string{},
+		endpoints: map[string][]*Endpoint{},
 		log:       log,
 	}, nil
 }
 
-// Ready reports whether the bridge has been successfully set up.
+// Ready reports whether the default bridge has been successfully set up.
 func (m *Manager) Ready() bool {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	return m.ready
 }
 
-// Ensure creates and configures the default bridge if needed (idempotent):
-// bridge link up, gateway address assigned, IP forwarding enabled, and a
-// MASQUERADE rule for egress.
+// Ensure creates and configures the default bridge if needed (idempotent) and
+// registers the host/none pseudo-networks.
 func (m *Manager) Ensure() error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
-	link, err := netlink.LinkByName(m.bridge)
+	_, ipnet, err := net.ParseCIDR(DefaultSubnet)
 	if err != nil {
-		br := &netlink.Bridge{LinkAttrs: netlink.LinkAttrs{Name: m.bridge}}
+		return err
+	}
+	def := &netDef{
+		id:      defaultNetworkID,
+		name:    defaultNetworkID,
+		driver:  "bridge",
+		bridge:  DefaultBridge,
+		ipnet:   ipnet,
+		gateway: net.ParseIP(DefaultGateway).To4(),
+		created: time.Now(),
+		used:    map[string]bool{},
+	}
+	if err := m.setupBridge(def); err != nil {
+		return err
+	}
+	m.nets[def.id] = def
+	m.byName[def.name] = def.id
+
+	// host / none pseudo-networks (listed but have no bridge).
+	m.nets["host"] = &netDef{id: "host", name: "host", driver: "host", created: time.Now()}
+	m.byName["host"] = "host"
+	m.nets["none"] = &netDef{id: "none", name: "none", driver: "null", created: time.Now()}
+	m.byName["none"] = "none"
+
+	if err := os.WriteFile("/proc/sys/net/ipv4/ip_forward", []byte("1\n"), 0644); err != nil {
+		m.log.Warn("could not enable ip_forward", zap.Error(err))
+	}
+
+	m.ready = true
+	return nil
+}
+
+// setupBridge creates/configures a bridge for nd (caller holds m.mu).
+func (m *Manager) setupBridge(nd *netDef) error {
+	link, err := netlink.LinkByName(nd.bridge)
+	if err != nil {
+		br := &netlink.Bridge{LinkAttrs: netlink.LinkAttrs{Name: nd.bridge}}
 		if err := netlink.LinkAdd(br); err != nil {
-			return fmt.Errorf("create bridge %s: %w", m.bridge, err)
+			return fmt.Errorf("create bridge %s: %w", nd.bridge, err)
 		}
-		link, err = netlink.LinkByName(m.bridge)
+		link, err = netlink.LinkByName(nd.bridge)
 		if err != nil {
-			return fmt.Errorf("lookup bridge %s: %w", m.bridge, err)
+			return fmt.Errorf("lookup bridge %s: %w", nd.bridge, err)
 		}
 	}
 	if err := netlink.LinkSetUp(link); err != nil {
 		return fmt.Errorf("bring bridge up: %w", err)
 	}
 
-	ones, _ := m.ipnet.Mask.Size()
-	gwAddr := &netlink.Addr{IPNet: &net.IPNet{IP: m.gateway, Mask: net.CIDRMask(ones, 32)}}
+	ones, _ := nd.ipnet.Mask.Size()
+	gwAddr := &netlink.Addr{IPNet: &net.IPNet{IP: nd.gateway, Mask: net.CIDRMask(ones, 32)}}
 	if err := netlink.AddrAdd(link, gwAddr); err != nil && !isExists(err) {
-		return fmt.Errorf("assign gateway %s: %w", m.gateway, err)
+		return fmt.Errorf("assign gateway %s: %w", nd.gateway, err)
 	}
 
-	if err := os.WriteFile("/proc/sys/net/ipv4/ip_forward", []byte("1\n"), 0644); err != nil {
-		m.log.Warn("could not enable ip_forward", zap.Error(err))
-	}
-	// Allow DNAT of host loopback traffic (e.g. curl 127.0.0.1:<published>) to
-	// reach the bridge subnet; without this the kernel drops it as a martian.
-	rl := fmt.Sprintf("/proc/sys/net/ipv4/conf/%s/route_localnet", m.bridge)
-	if err := os.WriteFile(rl, []byte("1\n"), 0644); err != nil {
-		m.log.Warn("could not enable route_localnet", zap.Error(err))
-	}
+	// Allow DNAT of host loopback traffic to reach the bridge subnet.
+	rl := fmt.Sprintf("/proc/sys/net/ipv4/conf/%s/route_localnet", nd.bridge)
+	_ = os.WriteFile(rl, []byte("1\n"), 0644)
 
-	// Egress NAT for the bridge subnet.
-	if err := ensureRule("nat", "POSTROUTING",
-		"-s", m.ipnet.String(), "!", "-o", m.bridge, "-j", "MASQUERADE"); err != nil {
-		return fmt.Errorf("masquerade rule: %w", err)
+	if !nd.internal {
+		if err := ensureRule("nat", "POSTROUTING",
+			"-s", nd.ipnet.String(), "!", "-o", nd.bridge, "-j", "MASQUERADE"); err != nil {
+			return fmt.Errorf("masquerade rule: %w", err)
+		}
 	}
-	// Allow forwarding to/from the bridge.
-	_ = ensureRule("filter", "FORWARD", "-o", m.bridge, "-j", "ACCEPT")
-	_ = ensureRule("filter", "FORWARD", "-i", m.bridge, "-j", "ACCEPT")
+	_ = ensureRule("filter", "FORWARD", "-o", nd.bridge, "-j", "ACCEPT")
+	_ = ensureRule("filter", "FORWARD", "-i", nd.bridge, "-j", "ACCEPT")
 
-	m.ready = true
-	m.reserve(m.gateway)
+	nd.used[nd.gateway.String()] = true
 	return nil
 }
 
-// Attach allocates an IP, builds a veth pair, connects the host side to the
-// bridge, and configures the peer inside the container's network namespace
-// (identified by pid). requestedIP may be empty for dynamic allocation.
-func (m *Manager) Attach(containerID string, pid int, requestedIP string) (*Endpoint, error) {
+// CreateNetworkOptions describes a user-defined network to create.
+type CreateNetworkOptions struct {
+	Name       string
+	Driver     string
+	Subnet     string
+	Gateway    string
+	Internal   bool
+	Attachable bool
+	Options    map[string]string
+	Labels     map[string]string
+}
+
+// CreateNetwork provisions a user-defined bridge network and returns its id.
+func (m *Manager) CreateNetwork(opts CreateNetworkOptions) (string, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if !m.ready {
+		return "", fmt.Errorf("network not initialized")
+	}
+	if opts.Name == "" {
+		return "", fmt.Errorf("network name is required")
+	}
+	if _, ok := m.byName[opts.Name]; ok {
+		return "", fmt.Errorf("network with name %s already exists", opts.Name)
+	}
+	driver := opts.Driver
+	if driver == "" {
+		driver = "bridge"
+	}
+	if driver != "bridge" {
+		return "", fmt.Errorf("unsupported network driver %q (only bridge)", driver)
+	}
+
+	ipnet, gw, err := m.allocSubnet(opts.Subnet, opts.Gateway)
+	if err != nil {
+		return "", err
+	}
+
+	id := randHex(12)
+	nd := &netDef{
+		id:       id,
+		name:     opts.Name,
+		driver:   driver,
+		bridge:   "br-" + id,
+		ipnet:    ipnet,
+		gateway:  gw,
+		internal: opts.Internal,
+		options:  opts.Options,
+		labels:   opts.Labels,
+		created:  time.Now(),
+		used:     map[string]bool{},
+	}
+	if err := m.setupBridge(nd); err != nil {
+		return "", err
+	}
+	m.nets[id] = nd
+	m.byName[opts.Name] = id
+	return id, nil
+}
+
+// allocSubnet returns an explicit subnet/gateway or carves the next free /24
+// out of userSubnetBase (caller holds m.mu).
+func (m *Manager) allocSubnet(subnet, gateway string) (*net.IPNet, net.IP, error) {
+	if subnet != "" {
+		_, ipnet, err := net.ParseCIDR(subnet)
+		if err != nil {
+			return nil, nil, fmt.Errorf("invalid subnet %q: %w", subnet, err)
+		}
+		gw := net.ParseIP(gateway).To4()
+		if gw == nil {
+			gw = nextIP(ipnet.IP.To4(), 1)
+		}
+		return ipnet, gw, nil
+	}
+	_, base, _ := net.ParseCIDR(userSubnetBase)
+	baseN := binary.BigEndian.Uint32(base.IP.To4())
+	for ; m.subnetIdx < 256; m.subnetIdx++ {
+		candidate := make(net.IP, 4)
+		binary.BigEndian.PutUint32(candidate, baseN+uint32(m.subnetIdx)<<8)
+		ipnet := &net.IPNet{IP: candidate, Mask: net.CIDRMask(24, 32)}
+		if !m.subnetTaken(ipnet) {
+			m.subnetIdx++
+			return ipnet, nextIP(candidate, 1), nil
+		}
+	}
+	return nil, nil, fmt.Errorf("no free subnet available")
+}
+
+func (m *Manager) subnetTaken(ipnet *net.IPNet) bool {
+	for _, nd := range m.nets {
+		if nd.ipnet != nil && nd.ipnet.IP.Equal(ipnet.IP) {
+			return true
+		}
+	}
+	return false
+}
+
+// RemoveNetwork deletes a user-defined network (and its bridge) by id or name.
+func (m *Manager) RemoveNetwork(key string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	nd := m.resolve(key)
+	if nd == nil {
+		return fmt.Errorf("network %s not found", key)
+	}
+	if nd.id == defaultNetworkID || nd.driver == "host" || nd.driver == "null" {
+		return fmt.Errorf("%s is a predefined network and cannot be removed", nd.name)
+	}
+	for _, eps := range m.endpoints {
+		for _, ep := range eps {
+			if ep.NetworkID == nd.id {
+				return fmt.Errorf("network %s has active endpoints", nd.name)
+			}
+		}
+	}
+	if nd.bridge != "" {
+		if link, err := netlink.LinkByName(nd.bridge); err == nil {
+			_ = netlink.LinkDel(link)
+		}
+		if !nd.internal {
+			deleteRule("nat", "POSTROUTING", "-s", nd.ipnet.String(), "!", "-o", nd.bridge, "-j", "MASQUERADE")
+		}
+		deleteRule("filter", "FORWARD", "-o", nd.bridge, "-j", "ACCEPT")
+		deleteRule("filter", "FORWARD", "-i", nd.bridge, "-j", "ACCEPT")
+	}
+	delete(m.nets, nd.id)
+	delete(m.byName, nd.name)
+	return nil
+}
+
+// resolve finds a network by id (full or prefix) or name (caller holds m.mu).
+func (m *Manager) resolve(key string) *netDef {
+	if key == "" {
+		return nil
+	}
+	if id, ok := m.byName[key]; ok {
+		return m.nets[id]
+	}
+	if nd, ok := m.nets[key]; ok {
+		return nd
+	}
+	for id, nd := range m.nets {
+		if len(key) >= 6 && len(id) >= len(key) && id[:len(key)] == key {
+			return nd
+		}
+	}
+	return nil
+}
+
+// ListNetworks returns all managed networks.
+func (m *Manager) ListNetworks() []NetworkInfo {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	out := make([]NetworkInfo, 0, len(m.nets))
+	for _, nd := range m.nets {
+		out = append(out, m.infoLocked(nd))
+	}
+	return out
+}
+
+// InspectNetwork returns one network by id or name.
+func (m *Manager) InspectNetwork(key string) (*NetworkInfo, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	nd := m.resolve(key)
+	if nd == nil {
+		return nil, fmt.Errorf("network %s not found", key)
+	}
+	info := m.infoLocked(nd)
+	return &info, nil
+}
+
+func (m *Manager) infoLocked(nd *netDef) NetworkInfo {
+	info := NetworkInfo{
+		ID:         nd.id,
+		Name:       nd.name,
+		Driver:     nd.driver,
+		Scope:      "local",
+		Internal:   nd.internal,
+		Options:    nd.options,
+		Labels:     nd.labels,
+		Created:    nd.created,
+		Containers: map[string]NetworkContainer{},
+	}
+	if nd.ipnet != nil {
+		info.Subnet = nd.ipnet.String()
+		info.Gateway = nd.gateway.String()
+	}
+	for cid, eps := range m.endpoints {
+		for _, ep := range eps {
+			if ep.NetworkID == nd.id {
+				ones := ep.Mask
+				info.Containers[cid] = NetworkContainer{
+					EndpointID:  ep.HostVeth,
+					IPv4Address: fmt.Sprintf("%s/%d", ep.IP.String(), ones),
+					MacAddress:  ep.MAC,
+				}
+			}
+		}
+	}
+	return info
+}
+
+// Attach connects a container to the named network (or the default bridge when
+// netKey is empty/"default"/"bridge"), allocating an interface name based on the
+// number of existing attachments.
+func (m *Manager) Attach(containerID, netKey string, pid int, requestedIP string) (*Endpoint, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if !m.ready {
 		return nil, fmt.Errorf("network not initialized")
 	}
+	if netKey == "" || netKey == "default" {
+		netKey = defaultNetworkID
+	}
+	nd := m.resolve(netKey)
+	if nd == nil {
+		return nil, fmt.Errorf("network %s not found", netKey)
+	}
+	if nd.bridge == "" {
+		return nil, fmt.Errorf("network %s (%s) has no bridge", nd.name, nd.driver)
+	}
 
-	ip, err := m.allocate(requestedIP)
+	ifName := fmt.Sprintf("eth%d", len(m.endpoints[containerID]))
+	ep, err := m.attachLocked(nd, containerID, ifName, pid, requestedIP)
 	if err != nil {
 		return nil, err
 	}
-	ones, _ := m.ipnet.Mask.Size()
+	m.endpoints[containerID] = append(m.endpoints[containerID], ep)
+	return ep, nil
+}
 
-	br, err := netlink.LinkByName(m.bridge)
+func (m *Manager) attachLocked(nd *netDef, containerID, ifName string, pid int, requestedIP string) (*Endpoint, error) {
+	ip, err := allocate(nd, requestedIP)
 	if err != nil {
-		m.release(ip)
+		return nil, err
+	}
+	ones, _ := nd.ipnet.Mask.Size()
+
+	br, err := netlink.LinkByName(nd.bridge)
+	if err != nil {
+		releaseIP(nd, ip)
 		return nil, err
 	}
 
 	suffix := randHex(6)
 	hostName := "veth" + suffix
 	peerName := "vethp" + suffix
-	veth := &netlink.Veth{
-		LinkAttrs: netlink.LinkAttrs{Name: hostName},
-		PeerName:  peerName,
-	}
+	veth := &netlink.Veth{LinkAttrs: netlink.LinkAttrs{Name: hostName}, PeerName: peerName}
 	if err := netlink.LinkAdd(veth); err != nil {
-		m.release(ip)
+		releaseIP(nd, ip)
 		return nil, fmt.Errorf("create veth: %w", err)
 	}
-
 	cleanup := func() {
 		if hl, e := netlink.LinkByName(hostName); e == nil {
 			_ = netlink.LinkDel(hl)
 		}
-		m.release(ip)
+		releaseIP(nd, ip)
 	}
 
 	hostLink, err := netlink.LinkByName(hostName)
@@ -216,70 +506,72 @@ func (m *Manager) Attach(containerID string, pid int, requestedIP string) (*Endp
 		return nil, fmt.Errorf("move veth into netns: %w", err)
 	}
 
-	mac, err := configureInNS(nsh, peerName, ip, ones, m.gateway)
+	// Only the primary interface (eth0) installs the default route.
+	gw := nd.gateway
+	setDefault := ifName == "eth0"
+	mac, err := configureInNS(nsh, peerName, ifName, ip, ones, gw, setDefault)
 	if err != nil {
 		cleanup()
 		return nil, err
 	}
 
-	ep := &Endpoint{
+	return &Endpoint{
 		ContainerID: containerID,
+		NetworkID:   nd.id,
+		NetworkName: nd.name,
+		IfName:      ifName,
 		IP:          ip,
-		Gateway:     m.gateway,
+		Gateway:     gw,
 		MAC:         mac,
 		Mask:        ones,
 		HostVeth:    hostName,
-	}
-	m.endpoints[containerID] = ep
-	return ep, nil
+	}, nil
 }
 
-// configureInNS renames the peer to eth0, assigns the IP, brings up lo+eth0 and
-// installs the default route. Returns the peer MAC address.
-func configureInNS(nsh netns.NsHandle, peerName string, ip net.IP, ones int, gw net.IP) (string, error) {
-	h, err := netlink.NewHandleAt(nsh)
-	if err != nil {
-		return "", err
+// DetachNetwork removes a single network attachment from a container.
+func (m *Manager) DetachNetwork(containerID, netKey string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	nd := m.resolve(netKey)
+	if nd == nil {
+		return fmt.Errorf("network %s not found", netKey)
 	}
-	defer h.Close()
-
-	peer, err := h.LinkByName(peerName)
-	if err != nil {
-		return "", err
+	eps := m.endpoints[containerID]
+	for i, ep := range eps {
+		if ep.NetworkID == nd.id {
+			m.teardownEndpoint(ep, nd)
+			m.endpoints[containerID] = append(eps[:i], eps[i+1:]...)
+			return nil
+		}
 	}
-	if err := h.LinkSetName(peer, "eth0"); err != nil {
-		return "", err
-	}
-	eth0, err := h.LinkByName("eth0")
-	if err != nil {
-		return "", err
-	}
-	addr := &netlink.Addr{IPNet: &net.IPNet{IP: ip, Mask: net.CIDRMask(ones, 32)}}
-	if err := h.AddrAdd(eth0, addr); err != nil && !isExists(err) {
-		return "", fmt.Errorf("assign container ip: %w", err)
-	}
-	if err := h.LinkSetUp(eth0); err != nil {
-		return "", err
-	}
-	if lo, e := h.LinkByName("lo"); e == nil {
-		_ = h.LinkSetUp(lo)
-	}
-	route := &netlink.Route{LinkIndex: eth0.Attrs().Index, Gw: gw}
-	if err := h.RouteAdd(route); err != nil && !isExists(err) {
-		return "", fmt.Errorf("add default route: %w", err)
-	}
-	return eth0.Attrs().HardwareAddr.String(), nil
+	return fmt.Errorf("container %s is not connected to %s", containerID, netKey)
 }
 
-// PublishPorts installs iptables DNAT rules mapping host ports to the
-// container, recording them on the endpoint for later teardown.
+func (m *Manager) teardownEndpoint(ep *Endpoint, nd *netDef) {
+	for _, px := range ep.proxies {
+		px.Close()
+	}
+	for _, pm := range ep.Ports {
+		m.delPortRules(ep.IP, pm)
+	}
+	if hl, err := netlink.LinkByName(ep.HostVeth); err == nil {
+		_ = netlink.LinkDel(hl)
+	}
+	if nd != nil {
+		releaseIP(nd, ep.IP)
+	}
+}
+
+// PublishPorts installs DNAT rules + a userland proxy mapping host ports to the
+// container's primary endpoint.
 func (m *Manager) PublishPorts(containerID string, bindings map[string][]PortBinding) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	ep := m.endpoints[containerID]
-	if ep == nil {
+	eps := m.endpoints[containerID]
+	if len(eps) == 0 {
 		return fmt.Errorf("no endpoint for %s", containerID)
 	}
+	ep := eps[0]
 	for portProto, binds := range bindings {
 		cport, proto := parsePortProto(portProto)
 		if cport == 0 {
@@ -298,8 +590,6 @@ func (m *Manager) PublishPorts(containerID string, bindings map[string][]PortBin
 				return err
 			}
 			ep.Ports = append(ep.Ports, pm)
-			// Userland proxy guarantees host/loopback reachability (TCP only);
-			// the iptables DNAT above is the fast path for external traffic.
 			if proto == "tcp" {
 				target := fmt.Sprintf("%s:%d", ep.IP.String(), cport)
 				if px, perr := startTCPProxy(b.HostIP, hport, target); perr == nil {
@@ -316,10 +606,6 @@ func (m *Manager) addPortRules(containerIP net.IP, pm PortMap) error {
 	hp := fmt.Sprintf("%d", pm.HostPort)
 	cp := fmt.Sprintf("%d", pm.ContainerPort)
 
-	// DNAT for traffic arriving from other interfaces (external/LAN). Locally
-	// generated and loopback traffic is served by the userland proxy, so no
-	// OUTPUT-chain rule is installed (which would otherwise hijack the packet
-	// before it reaches the proxy socket).
 	pre := []string{"-m", "addrtype", "--dst-type", "LOCAL",
 		"-p", pm.Proto, "-m", pm.Proto, "--dport", hp, "-j", "DNAT", "--to-destination", dest}
 	if pm.HostIP != "" && pm.HostIP != "0.0.0.0" {
@@ -328,7 +614,6 @@ func (m *Manager) addPortRules(containerIP net.IP, pm PortMap) error {
 	if err := ensureRule("nat", "PREROUTING", pre...); err != nil {
 		return err
 	}
-	// Allow the forwarded traffic.
 	fwd := []string{"-d", containerIP.String(), "-p", pm.Proto, "-m", pm.Proto, "--dport", cp, "-j", "ACCEPT"}
 	return ensureRule("filter", "FORWARD", fwd...)
 }
@@ -347,65 +632,101 @@ func (m *Manager) delPortRules(containerIP net.IP, pm PortMap) {
 	deleteRule("filter", "FORWARD", "-d", containerIP.String(), "-p", pm.Proto, "-m", pm.Proto, "--dport", cp, "-j", "ACCEPT")
 }
 
-// Detach tears down a container's endpoint: removes port rules, deletes the
-// host veth, and releases the IP. Safe to call for unknown containers.
+// Detach tears down all of a container's endpoints.
 func (m *Manager) Detach(containerID string) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	ep := m.endpoints[containerID]
-	if ep == nil {
-		return
+	for _, ep := range m.endpoints[containerID] {
+		m.teardownEndpoint(ep, m.nets[ep.NetworkID])
 	}
-	for _, px := range ep.proxies {
-		px.Close()
-	}
-	for _, pm := range ep.Ports {
-		m.delPortRules(ep.IP, pm)
-	}
-	if hl, err := netlink.LinkByName(ep.HostVeth); err == nil {
-		_ = netlink.LinkDel(hl)
-	}
-	m.release(ep.IP)
 	delete(m.endpoints, containerID)
 }
 
-// Endpoint returns the active endpoint for a container, if any.
-func (m *Manager) Endpoint(containerID string) *Endpoint {
+// Endpoints returns the active endpoints for a container (primary first).
+func (m *Manager) Endpoints(containerID string) []*Endpoint {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	return m.endpoints[containerID]
+	eps := m.endpoints[containerID]
+	out := make([]*Endpoint, len(eps))
+	copy(out, eps)
+	return out
 }
 
-// --- IPAM helpers (caller must hold m.mu) ---
+// configureInNS renames the peer to ifName, assigns the IP, brings up lo+iface
+// and (optionally) installs the default route. Returns the peer MAC.
+func configureInNS(nsh netns.NsHandle, peerName, ifName string, ip net.IP, ones int, gw net.IP, setDefault bool) (string, error) {
+	h, err := netlink.NewHandleAt(nsh)
+	if err != nil {
+		return "", err
+	}
+	defer h.Close()
 
-func (m *Manager) allocate(requested string) (net.IP, error) {
+	peer, err := h.LinkByName(peerName)
+	if err != nil {
+		return "", err
+	}
+	if err := h.LinkSetName(peer, ifName); err != nil {
+		return "", err
+	}
+	iface, err := h.LinkByName(ifName)
+	if err != nil {
+		return "", err
+	}
+	addr := &netlink.Addr{IPNet: &net.IPNet{IP: ip, Mask: net.CIDRMask(ones, 32)}}
+	if err := h.AddrAdd(iface, addr); err != nil && !isExists(err) {
+		return "", fmt.Errorf("assign container ip: %w", err)
+	}
+	if err := h.LinkSetUp(iface); err != nil {
+		return "", err
+	}
+	if lo, e := h.LinkByName("lo"); e == nil {
+		_ = h.LinkSetUp(lo)
+	}
+	if setDefault {
+		route := &netlink.Route{LinkIndex: iface.Attrs().Index, Gw: gw}
+		if err := h.RouteAdd(route); err != nil && !isExists(err) {
+			return "", fmt.Errorf("add default route: %w", err)
+		}
+	}
+	return iface.Attrs().HardwareAddr.String(), nil
+}
+
+// --- IPAM helpers ---
+
+func allocate(nd *netDef, requested string) (net.IP, error) {
 	if requested != "" {
 		ip := net.ParseIP(requested).To4()
-		if ip == nil || !m.ipnet.Contains(ip) {
+		if ip == nil || !nd.ipnet.Contains(ip) {
 			return nil, fmt.Errorf("requested ip %q not in subnet", requested)
 		}
-		if m.used[ip.String()] {
+		if nd.used[ip.String()] {
 			return nil, fmt.Errorf("ip %q already allocated", requested)
 		}
-		m.used[ip.String()] = true
+		nd.used[ip.String()] = true
 		return ip, nil
 	}
-	base := binary.BigEndian.Uint32(m.ipnet.IP.To4())
-	ones, bits := m.ipnet.Mask.Size()
+	base := binary.BigEndian.Uint32(nd.ipnet.IP.To4())
+	ones, bits := nd.ipnet.Mask.Size()
 	size := uint32(1) << uint(bits-ones)
 	for off := uint32(2); off < size-1; off++ {
 		cand := make(net.IP, 4)
 		binary.BigEndian.PutUint32(cand, base+off)
-		if !m.used[cand.String()] {
-			m.used[cand.String()] = true
+		if !nd.used[cand.String()] {
+			nd.used[cand.String()] = true
 			return cand, nil
 		}
 	}
-	return nil, fmt.Errorf("no free addresses in %s", m.ipnet)
+	return nil, fmt.Errorf("no free addresses in %s", nd.ipnet)
 }
 
-func (m *Manager) reserve(ip net.IP) { m.used[ip.String()] = true }
-func (m *Manager) release(ip net.IP) { delete(m.used, ip.String()) }
+func releaseIP(nd *netDef, ip net.IP) { delete(nd.used, ip.String()) }
+
+func nextIP(ip net.IP, inc uint32) net.IP {
+	v := binary.BigEndian.Uint32(ip.To4()) + inc
+	out := make(net.IP, 4)
+	binary.BigEndian.PutUint32(out, v)
+	return out
+}
 
 func randHex(n int) string {
 	b := make([]byte, n)

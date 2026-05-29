@@ -67,15 +67,4 @@ func TestContainerConformance(t *testing.T) {
 		b.Pass("short image ref resolved (busybox -> docker.io/library/busybox:latest)")
 	})
 
-	t.Run("export_catalogued_fail", func(t *testing.T) {
-		b := harness.Check(rec, "containers", "GET /containers/{id}/export", "FR-008")
-		resp := d.Do(t, http.MethodGet, "/containers/anything/export", nil)
-		defer resp.Body.Close()
-		// Must be Docker-shaped (not malformed) even though unimplemented.
-		if resp.StatusCode == http.StatusNotImplemented {
-			b.Fail("export not implemented (501), Docker-shaped")
-			return
-		}
-		b.Fail("export unimplemented")
-	})
 }

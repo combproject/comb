@@ -17,9 +17,9 @@ nicho.
 - ✅ **Fase 2 — Build:** BuildKit embarcado. **Concluída.**
 - 🟡 **Fase 3 — Cluster Hive:** Raft + gossip + scheduler existem; endpoints e
   CLI parciais. **Em andamento.**
-- 🟡 **Fase 1 — Networking/Volumes:** volumes nomeados (feature 002) e bridge +
-  port publishing (feature 006) prontos; faltam redes definidas pelo usuário e
-  persistência de estado.
+- 🟡 **Fase 1 — Networking/Volumes:** volumes nomeados (feature 002), bridge +
+  port publishing (feature 006) e redes definidas pelo usuário (feature 008)
+  prontos; falta DNS embutido e persistência de estado.
 
 > Observação: a numeração das "fases" no código (Fase 1 = networks, Fase 2 =
 > build, etc.) é histórica. O roadmap abaixo reorganiza por prioridade de
@@ -39,8 +39,11 @@ nicho.
 - Arquivos: `internal/network/` (bridge + IPAM + iptables),
   `internal/runtime/containers.go` (attach/detach + `NetworkSettings`).
 - **Pronto quando:** ~~`docker run -p 8080:80` serve na porta do host~~ ✅.
-- **Falta (Fase 2):** redes definidas pelo usuário (`docker network create` com
-  bridge real, `NetworkMode=<nome>`, connect/disconnect) e DNS embutido.
+- ~~**Fase 2:** redes definidas pelo usuário (`docker network create` com
+  bridge real, `NetworkMode=<nome>`, connect/disconnect).~~ ✅ feito (feature 008):
+  bridges `br-<id>` com `/24` de `172.19.0.0/16`, `--network <nome>`,
+  connect/disconnect de containers em execução.
+- **Falta:** DNS embutido (resolução por nome de container).
 
 ### 1.2 Persistência de redes e volumes
 - Substituir os mapas in-memory (`networks`, `volumeStore`) por um store

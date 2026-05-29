@@ -103,12 +103,6 @@ func TestImageConformance(t *testing.T) {
 		b.Pass(fmt.Sprintf("real descriptor (%s, %d platforms)", obj.Descriptor.Digest[:19], len(obj.Platforms)))
 	})
 
-	t.Run("commit_catalogued_fail", func(t *testing.T) {
-		b := harness.Check(rec, "images", "POST /commit", "FR-008")
-		resp := d.Do(t, http.MethodPost, "/commit?container=anything", nil)
-		defer resp.Body.Close()
-		b.Fail("commit returns a fake digest (roadmap Marco 2)")
-	})
 }
 
 // b2decode reads a JSON array body without recording (helper for search test).

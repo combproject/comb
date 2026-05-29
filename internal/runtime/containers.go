@@ -333,9 +333,12 @@ func (r *ContainerdRuntime) setupNetworking(ctx context.Context, ctr client.Cont
 	if cfg == nil {
 		return
 	}
-	switch strings.ToLower(cfg.NetworkMode) {
+	netKey := strings.ToLower(cfg.NetworkMode)
+	switch netKey {
 	case "host", "none":
 		return
+	case "", "default", "bridge":
+		netKey = "bridge"
 	}
 
 	requested := ""
@@ -348,7 +351,7 @@ func (r *ContainerdRuntime) setupNetworking(ctx context.Context, ctr client.Cont
 		}
 	}
 
-	ep, err := r.net.Attach(id, pid, requested)
+	ep, err := r.net.Attach(id, netKey, pid, requested)
 	if err != nil {
 		r.log.Warn("network attach failed", zap.String("id", id), zap.Error(err))
 		return
@@ -605,24 +608,27 @@ func (r *ContainerdRuntime) containerToInfo(ctx context.Context, ctr client.Cont
 		}
 	}
 
-	// Real network settings from the active bridge endpoint (feature 006).
+	// Real network settings from active bridge endpoints (features 006/008).
 	if r.net != nil && info.State == StateRunning {
-		if ep := r.net.Endpoint(ctr.ID()); ep != nil {
+		if eps := r.net.Endpoints(ctr.ID()); len(eps) > 0 {
+			primary := eps[0]
 			ns := &NetworkSettings{
-				IPAddress:  ep.IP.String(),
-				Gateway:    ep.Gateway.String(),
-				MacAddress: ep.MAC,
+				IPAddress:  primary.IP.String(),
+				Gateway:    primary.Gateway.String(),
+				MacAddress: primary.MAC,
 				Ports:      map[string][]PortBinding{},
-				Networks: map[string]EndpointSettings{
-					"bridge": {
-						NetworkID:  network.DefaultBridge,
-						Gateway:    ep.Gateway.String(),
-						IPAddress:  ep.IP.String(),
-						MacAddress: ep.MAC,
-					},
-				},
+				Networks:   map[string]EndpointSettings{},
 			}
-			for _, pm := range ep.Ports {
+			for _, ep := range eps {
+				ns.Networks[ep.NetworkName] = EndpointSettings{
+					NetworkID:  ep.NetworkID,
+					EndpointID: ep.HostVeth,
+					Gateway:    ep.Gateway.String(),
+					IPAddress:  ep.IP.String(),
+					MacAddress: ep.MAC,
+				}
+			}
+			for _, pm := range primary.Ports {
 				key := fmt.Sprintf("%d/%s", pm.ContainerPort, pm.Proto)
 				ns.Ports[key] = append(ns.Ports[key], PortBinding{
 					HostIP:   defaultHostIP(pm.HostIP),

@@ -58,8 +58,9 @@ func Catalogue() []CatalogueEntry {
 		{Area: "build", Operation: "POST /build/prune", Expected: StatusFail, Note: "empty result"},
 
 		// Networks
-		{Area: "networks", Operation: "GET /networks", Expected: StatusPartial, Note: "in-memory"},
-		{Area: "networks", Operation: "POST /networks/{id}/connect", Expected: StatusFail, Note: "no-op"},
+		{Area: "networks", Operation: "GET /networks", Expected: StatusPass, Note: "real bridges (feature 008)"},
+		{Area: "networks", Operation: "POST /networks/create", Expected: StatusPass, Note: "user-defined bridge (feature 008); live mode"},
+		{Area: "networks", Operation: "POST /networks/{id}/connect", Expected: StatusPass, Note: "attach running container (feature 008); live mode"},
 
 		// Volumes
 		{Area: "volumes", Operation: "GET /volumes", Expected: StatusPartial, Note: "in-memory"},

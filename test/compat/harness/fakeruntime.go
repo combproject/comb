@@ -102,4 +102,28 @@ func (fakeRuntime) CopyFromContainer(context.Context, string, string) (io.ReadCl
 func (fakeRuntime) CopyToContainer(context.Context, string, string, io.Reader, bool) error {
 	return notFound("container")
 }
+func (fakeRuntime) CreateNetwork(context.Context, runtime.CreateNetworkRequest) (string, error) {
+	return "", errMock
+}
+func (fakeRuntime) ListNetworks(context.Context) ([]runtime.NetworkSummary, error) {
+	return []runtime.NetworkSummary{
+		{ID: "bridge", Name: "bridge", Driver: "bridge", Scope: "local"},
+		{ID: "host", Name: "host", Driver: "host", Scope: "local"},
+		{ID: "none", Name: "none", Driver: "null", Scope: "local"},
+	}, nil
+}
+func (fakeRuntime) InspectNetwork(_ context.Context, key string) (*runtime.NetworkSummary, error) {
+	switch key {
+	case "bridge", "host", "none":
+		return &runtime.NetworkSummary{ID: key, Name: key, Driver: "bridge", Scope: "local"}, nil
+	}
+	return nil, notFound("network")
+}
+func (fakeRuntime) RemoveNetwork(context.Context, string) error { return notFound("network") }
+func (fakeRuntime) ConnectNetwork(context.Context, string, string, string) error {
+	return errMock
+}
+func (fakeRuntime) DisconnectNetwork(context.Context, string, string, bool) error {
+	return errMock
+}
 func (fakeRuntime) Close() error { return nil }
