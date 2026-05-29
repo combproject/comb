@@ -1,0 +1,151 @@
+# Roadmap — plano de implementação rumo a 100% Docker open source
+
+Este documento traduz as lacunas de [COMPATIBILITY.md](COMPATIBILITY.md) em um
+plano de execução por fases, com critérios de "pronto" e indicação dos arquivos
+envolvidos.
+
+Princípio orientador: **paridade prática primeiro.** Priorizamos o que
+desbloqueia fluxos reais de `docker run` / `docker compose` antes de recursos de
+nicho.
+
+---
+
+## Onde o projeto está hoje
+
+- ✅ **Fase 0 — Núcleo de nó único:** containers, imagens, exec, logs, stats,
+  cp via containerd. **Concluída** (com ressalvas em runtime options).
+- ✅ **Fase 2 — Build:** BuildKit embarcado. **Concluída.**
+- 🟡 **Fase 3 — Cluster Hive:** Raft + gossip + scheduler existem; endpoints e
+  CLI parciais. **Em andamento.**
+- ⛔ **Fase 1 — Networking/Volumes:** ainda stubs. **Bloqueador principal.**
+
+> Observação: a numeração das "fases" no código (Fase 1 = networks, Fase 2 =
+> build, etc.) é histórica. O roadmap abaixo reorganiza por prioridade de
+> entrega.
+
+---
+
+## Marco 1 — Paridade de runtime de nó único (`v0.2`)
+
+**Objetivo:** `docker run` com rede e volumes funciona como no Docker.
+
+### 1.1 Networking de container (bridge + IPAM)
+- Criar bridge `glx0`, alocar subnet, configurar veth pairs e iptables/nftables
+  para NAT e port publishing.
+- Opção: integrar **CNI** (plugins já vêm via dependências do containerd) em vez
+  de implementar bridge na mão — caminho mais rápido e robusto.
+- Aplicar `NetworkMode`, `Networks`, `PortBindings` na criação do container.
+- Arquivos: `internal/runtime/containers.go` (`CreateContainer`),
+  novo `internal/network/` (driver bridge/CNI), `internal/api/handlers/networks.go`.
+- **Pronto quando:** `docker run -p 8080:80 nginx` serve na porta do host e
+  containers na mesma rede se resolvem por nome.
+
+### 1.2 Persistência de redes e volumes
+- Substituir os mapas in-memory (`networks`, `volumeStore`) por um store
+  persistente (BoltDB local ou arquivos JSON em `DataDir`).
+- Arquivos: `internal/api/handlers/networks.go`, `volumes.go`, novo
+  `internal/store/local` (ou reaproveitar BoltDB).
+- **Pronto quando:** redes/volumes sobrevivem a restart do `glxd`.
+
+### 1.3 Volumes nomeados montáveis
+- Mapear `Mounts`/volumes nomeados para mounts OCI em `CreateContainer`
+  (hoje só `Binds` são tratados).
+- Arquivos: `internal/runtime/containers.go`.
+- **Pronto quando:** `docker run -v data:/var/lib/x` monta o volume nomeado.
+
+### 1.4 Restart policy
+- Implementar supervisão de containers com `--restart` (no/on-failure/always/
+  unless-stopped). Pode viver no `glxd` (watcher) ou via labels + reconciler.
+- Arquivos: `internal/runtime/` + um supervisor no daemon.
+- **Pronto quando:** container com `--restart always` reinicia após crash.
+
+---
+
+## Marco 2 — Interatividade e completude da API (`v0.3`)
+
+**Objetivo:** experiência interativa e endpoints "secundários" completos.
+
+- **attach/exec streaming completo**, incluindo `attach/ws` (hoje 501).
+  - Arquivos: `internal/api/handlers/containers.go` (`AttachContainerWS`),
+    `internal/runtime/logs.go` (`AttachContainer`), `pkg/streamio`, `pkg/hijack`.
+- **commit** real (snapshot → imagem).
+  - Arquivos: `internal/api/handlers/images.go` (`CommitContainer`), runtime.
+- **export** de container (`GET /containers/{id}/export`).
+- **search** em registries e **distribution inspect** reais.
+- **system/df** com dados reais (uso de imagens/containers/volumes).
+- **build prune** real.
+- **top** completo (listar processos do container, não só init).
+- **Pronto quando:** `docker exec -it`, `docker commit`, `docker export`,
+  `docker system df` funcionam de forma equivalente ao Docker.
+
+---
+
+## Marco 3 — Segurança e operação (`v0.4`)
+
+**Objetivo:** expor o daemon com segurança.
+
+- **TLS** no socket TCP (mTLS opcional), seguindo o modelo do Docker
+  (`--tlsverify`, CA/cert/key).
+- **Autenticação** real: conectar `middleware.Auth` à cadeia e suportar
+  credenciais/registry login (`/auth`).
+- Permissões de socket e hardening de defaults.
+- Arquivos: `internal/api/middleware/auth.go`, `internal/api/server.go`,
+  `internal/config`.
+- **Pronto quando:** API TCP só responde com cert válido; pull de registry
+  privado funciona.
+
+---
+
+## Marco 4 — Orquestração Hive completa (`v0.5`+)
+
+**Objetivo:** substituir o Swarm com paridade funcional.
+
+- **Proxy cross-node:** conectar `cluster/proxy` aos handlers para que qualquer
+  nó atenda qualquer chamada (encaminhando ao nó dono do recurso).
+  - Arquivos: `internal/cluster/proxy/`, `internal/api/handlers/*`.
+- **Services completos:** create/update/rollback/scale, `service logs`
+  agregados, health checks.
+  - Arquivos: `internal/api/handlers/swarm.go`, `internal/cluster/`.
+- **Corrigir o reconciler:** `startTask()` omite `ContainerConfig.ID` antes de
+  `CreateContainer` — revisar para garantir IDs determinísticos.
+  - Arquivos: `internal/cluster/` (reconciler).
+- **secrets/configs** distribuídos via Raft + entrega aos containers.
+- **Overlay network** multi-host (VXLAN) para comunicação entre nós.
+- **Bidding distribuído por gossip** (Fase 4 do scheduler).
+  - Arquivos: `internal/cluster/scheduler/arbiter.go`.
+- **CLI `glx`:** implementar `cluster init/join/status`, `node ls`,
+  `service ls/create/...` de verdade (hoje são placeholders).
+  - Arquivos: `cmd/glx/main.go`.
+- **Pronto quando:** subir um app multi-réplica em 3 nós, escalar, atualizar e
+  sobreviver à queda de um nó — tudo via `docker`/`glx`.
+
+---
+
+## Trabalho transversal (contínuo)
+
+- **Testes de conformidade:** rodar a suíte de integração do Moby contra o
+  `glxd`; adicionar testes de contrato por endpoint em `test/`.
+- **Cobertura de testes:** runtime, build, exec/attach e reconciler hoje não têm
+  testes.
+- **Observabilidade:** métricas (Prometheus), tracing.
+- **Documentação:** manter [COMPATIBILITY.md](COMPATIBILITY.md) sincronizado a
+  cada marco.
+- **Empacotamento:** systemd unit, pacotes `.deb`/`.rpm`, imagem de container.
+- **LICENSE + CONTRIBUTING + governança** open source.
+
+---
+
+## Resumo visual
+
+| Marco | Tema | Versão alvo | Desbloqueia |
+|---|---|---|---|
+| 1 | Networking + Volumes + Restart | `v0.2` | `docker run -p`, `compose` básico |
+| 2 | Interatividade + API completa | `v0.3` | `exec -it`, `commit`, `export`, `df` |
+| 3 | Segurança (TLS/auth) | `v0.4` | API remota segura, registries privados |
+| 4 | Orquestração Hive | `v0.5+` | substituição do Swarm |
+| ∞ | Conformidade + testes + packaging | contínuo | confiança e adoção |
+
+**Caminho crítico para "Docker drop-in de nó único":** Marcos 1 → 2 → 3.
+Concluídos esses três, o GLX cobre a esmagadora maioria dos fluxos de
+`docker`/`docker compose` em nó único, restando a orquestração (Marco 4) para
+paridade com Swarm.

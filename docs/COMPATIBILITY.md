@@ -1,0 +1,174 @@
+# Compatibilidade com o Docker — onde estamos
+
+Este documento responde à pergunta: **quão perto o GLX está de ser uma versão
+100% open source do Docker?**
+
+Resumo executivo: o GLX já cobre o **núcleo do Docker Engine de nó único**
+(containers, imagens, build, exec, logs, stats, cp) com fidelidade boa, porque
+delega ao containerd e ao BuildKit. As maiores lacunas estão em **networking**,
+**persistência de volumes/redes**, **políticas de runtime** (port publishing,
+restart policy) e na **orquestração** (Hive/Swarm), que ainda é parcial.
+
+Legenda: ✅ implementado · 🟡 parcial · ⛔ stub/ausente
+
+---
+
+## Estimativa de cobertura
+
+| Domínio | Cobertura aprox. | Observação |
+|---|---|---|
+| Ciclo de vida de containers | ~85% | Falta aplicar restart policy, port bindings, network mode |
+| Imagens & registry | ~85% | Falta `search` real, `commit`, `distribution inspect` |
+| Build | ~90% | BuildKit embarcado; falta `build prune` real |
+| Exec / attach / logs | ~70% | Sem attach WebSocket; attach por hijack limitado |
+| Stats / cp / inspect | ~90% | Sólido (cgroup v2) |
+| Networking | ~10% | Apenas stub in-memory; sem CNI/bridge |
+| Volumes | ~40% | Cria diretório; estado in-memory; volumes nomeados não montam |
+| Eventos / system | ~70% | `/events` SSE ok; `system/df` vazio |
+| Orquestração (Swarm/Hive) | ~35% | Raft + scheduler existem; muitos endpoints stub |
+| Segredos / configs | ~10% | Stubs |
+| Plugins | 0% | Stub vazio |
+| Autenticação / TLS | 0% | Middleware no-op |
+| **Geral (nó único)** | **~70%** | Utilizável para dev/CI com ressalvas |
+| **Geral (com cluster)** | **~45%** | Ainda experimental |
+
+> Os percentuais são estimativas qualitativas baseadas na leitura do código,
+> não em uma suíte de conformidade. Veja "Como medir conformidade" no fim.
+
+---
+
+## Containers
+
+| Recurso Docker | Status | Detalhe |
+|---|---|---|
+| create / start / stop / kill / restart | ✅ | via containerd |
+| remove / rename / pause / unpause | ✅ | |
+| wait / resize TTY | ✅ | |
+| inspect / list (`docker ps`) | ✅ | com filtros |
+| stats (`docker stats`) | ✅ | cgroup v2, fallback `/proc` |
+| logs (`docker logs`) | 🟡 | lê arquivo de log do containerd; follow por polling |
+| exec | 🟡 | via `task.Exec`; hijack ok; sem WebSocket |
+| attach | 🟡 | hijack; streaming de I/O limitado (espera saída da task) |
+| attach via WebSocket | ⛔ | `AttachContainerWS` → 501 |
+| `docker cp` (archive) | ✅ | via `/proc/<pid>/root` |
+| top (`docker top`) | 🟡 | stub: retorna apenas o PID do init |
+| commit | ⛔ | retorna `sha256:0000...` falso |
+| export | ⛔ | → 501 |
+| changes | 🟡 | |
+| **port publishing (`-p`)** | ⛔ | parseado, **não aplicado** |
+| **restart policy (`--restart`)** | ⛔ | parseado, **não aplicado** |
+| **network mode (`--network`)** | ⛔ | parseado, **não aplicado** |
+| DNS / extra hosts / tmpfs / sysctls | ⛔ | parseados, **não aplicados** |
+| volumes nomeados (`-v name:/path`) | ⛔ | só bind mounts (`Binds`) funcionam |
+| bind mounts (`-v /host:/ctr`) | ✅ | |
+| limites de recurso (`--memory`, `--cpus`) | ✅ | via OCI/cgroup v2 |
+| capabilities / privileged / readonly rootfs | ✅ | |
+
+## Imagens
+
+| Recurso | Status | Detalhe |
+|---|---|---|
+| pull / push | ✅ | via containerd |
+| list / inspect / history | ✅ | |
+| tag / remove / prune | ✅ | |
+| load / save | ✅ | |
+| search (`docker search`) | ⛔ | retorna lista vazia |
+| distribution inspect | ⛔ | descriptor vazio |
+
+## Build
+
+| Recurso | Status | Detalhe |
+|---|---|---|
+| `docker build` | ✅ | BuildKit embarcado, frontend `dockerfile.v0` |
+| cache / multi-stage | ✅ | herdado do BuildKit |
+| build prune | ⛔ | retorna resultado vazio |
+
+## Networking
+
+| Recurso | Status | Detalhe |
+|---|---|---|
+| list / create / inspect / remove | 🟡 | mapa **in-memory**; perde estado no restart |
+| redes default (bridge/host/none) | 🟡 | existem no mapa, sem efeito real |
+| connect / disconnect | ⛔ | no-ops |
+| bridge real / CNI / IPAM | ⛔ | ausente |
+| port publishing | ⛔ | ausente |
+| overlay (multi-host) | ⛔ | ausente |
+
+## Volumes
+
+| Recurso | Status | Detalhe |
+|---|---|---|
+| create / list / inspect / remove | 🟡 | cria diretório em `{DataDir}/volumes/`; estado in-memory |
+| montar volume nomeado em container | ⛔ | `CreateContainer` só trata `Binds` |
+| volume drivers / plugins | ⛔ | ausente |
+
+## Sistema & eventos
+
+| Recurso | Status | Detalhe |
+|---|---|---|
+| `_ping` / `version` / `info` | ✅ | |
+| `events` (SSE) | ✅ | |
+| `system/df` | ⛔ | placeholders vazios |
+| auth / login registry | ⛔ | sem fluxo de credenciais |
+
+## Orquestração (Swarm ↔ Hive)
+
+| Recurso | Status | Detalhe |
+|---|---|---|
+| consenso de estado (Raft) | ✅ | hashicorp/raft + BoltDB |
+| descoberta de nós (gossip) | ✅ | memberlist/SWIM |
+| scheduler / placement | 🟡 | Spread/Binpack, constraints; bidding distribuído é Fase 4 |
+| reconciler de tasks | 🟡 | existe; `startTask` tem risco de bug (ID omitido) |
+| services create / list / inspect | 🟡 | |
+| service update / logs | ⛔ | not found |
+| nodes ls / inspect / update / rm | 🟡 | |
+| tasks ls / inspect | 🟡 | |
+| secrets / configs | ⛔ | stubs ("cluster mode not enabled") |
+| proxy cross-node de API | ⛔ | implementado em `cluster/proxy`, **não conectado** |
+| CLI `glx cluster/node/service` | ⛔ | placeholders "Phase 3" |
+
+## Segurança / operação
+
+| Recurso | Status | Detalhe |
+|---|---|---|
+| autenticação da API | ⛔ | `middleware.Auth` é no-op, fora da cadeia |
+| TLS no socket TCP | ⛔ | ausente |
+| plugins | ⛔ | `GET /plugins` vazio |
+
+---
+
+## O que falta para "100% Docker" (nó único)
+
+Em ordem de impacto para paridade prática no dia a dia:
+
+1. **Networking de container real** (bridge + IPAM + port publishing). Hoje é o
+   maior bloqueador: `docker run -p` não expõe portas.
+2. **Volumes nomeados montáveis** e persistência de estado de volumes/redes.
+3. **Restart policy** e **network mode** aplicados na criação.
+4. **attach/exec com streaming completo** (incl. WebSocket).
+5. `commit`, `export`, `search`, `system/df`, `build prune`.
+6. **Autenticação + TLS** para expor a API com segurança.
+
+## O que falta para "100% Swarm" (cluster)
+
+1. Conectar o **proxy cross-node** para que qualquer nó atenda qualquer chamada.
+2. Completar **services** (update, rollback, logs agregados, escala).
+3. **secrets/configs** reais e distribuídos.
+4. **Overlay network** multi-host.
+5. CLI `glx` funcional (sair dos placeholders).
+6. Bidding distribuído por gossip (Fase 4).
+
+---
+
+## Como medir conformidade de verdade
+
+As estimativas acima são qualitativas. Para um número confiável recomenda-se:
+
+- Rodar a **suíte de testes de integração do Moby/Docker** apontando
+  `DOCKER_HOST` para o `glxd`.
+- Validar com **`docker compose`** em aplicações reais.
+- Comparar respostas de endpoint contra a
+  [Engine API v1.41 spec](https://docs.docker.com/engine/api/v1.41/) (OpenAPI).
+- Adicionar testes de contrato por endpoint no diretório `test/`.
+
+O plano de fechamento dessas lacunas está em [ROADMAP.md](ROADMAP.md).

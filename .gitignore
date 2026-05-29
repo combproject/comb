@@ -1,0 +1,22 @@
+# Binários compilados
+/bin/
+*.exe
+*.test
+*.out
+
+# Cobertura
+coverage.out
+coverage.html
+
+# Dados de runtime
+/var/lib/glx/
+*.sock
+
+# IDE / editores
+.idea/
+.claude/
+*.swp
+.DS_Store
+
+# Logs
+*.log

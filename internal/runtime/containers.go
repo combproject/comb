@@ -1,0 +1,492 @@
+package runtime
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"strconv"
+	"strings"
+	"syscall"
+	"time"
+
+	"github.com/containerd/containerd/v2/client"
+	"github.com/containerd/containerd/v2/core/containers"
+	"github.com/containerd/containerd/v2/pkg/cio"
+	"github.com/containerd/containerd/v2/pkg/namespaces"
+	"github.com/containerd/containerd/v2/pkg/oci"
+	"github.com/opencontainers/runtime-spec/specs-go"
+	"go.uber.org/zap"
+)
+
+func (r *ContainerdRuntime) CreateContainer(ctx context.Context, cfg *ContainerConfig) (*ContainerInfo, error) {
+	ctx = namespaces.WithNamespace(ctx, glxNamespace)
+
+	img, err := r.client.GetImage(ctx, cfg.Image)
+	if err != nil {
+		return nil, fmt.Errorf("image %s not found (pull it first): %w", cfg.Image, err)
+	}
+
+	specOpts := []oci.SpecOpts{
+		oci.WithImageConfig(img),
+		oci.WithHostname(cfg.Hostname),
+	}
+	if len(cfg.Cmd) > 0 {
+		specOpts = append(specOpts, oci.WithProcessArgs(cfg.Cmd...))
+	}
+	if len(cfg.Entrypoint) > 0 {
+		specOpts = append(specOpts, oci.WithProcessArgs(append(cfg.Entrypoint, cfg.Cmd...)...))
+	}
+	if cfg.WorkingDir != "" {
+		specOpts = append(specOpts, oci.WithProcessCwd(cfg.WorkingDir))
+	}
+	if len(cfg.Env) > 0 {
+		specOpts = append(specOpts, oci.WithEnv(cfg.Env))
+	}
+	if cfg.User != "" {
+		specOpts = append(specOpts, oci.WithUser(cfg.User))
+	}
+	if cfg.Privileged {
+		specOpts = append(specOpts, oci.WithPrivileged)
+	}
+	if cfg.ReadonlyRootfs {
+		specOpts = append(specOpts, oci.WithRootFSReadonly())
+	}
+	if len(cfg.CapAdd) > 0 {
+		specOpts = append(specOpts, oci.WithAddedCapabilities(cfg.CapAdd))
+	}
+	if len(cfg.CapDrop) > 0 {
+		specOpts = append(specOpts, oci.WithDroppedCapabilities(cfg.CapDrop))
+	}
+
+	// Mounts
+	var mounts []specs.Mount
+	for _, b := range cfg.Binds {
+		parts := strings.SplitN(b, ":", 3)
+		if len(parts) < 2 {
+			continue
+		}
+		m := specs.Mount{
+			Source:      parts[0],
+			Destination: parts[1],
+			Type:        "bind",
+			Options:     []string{"rbind"},
+		}
+		if len(parts) == 3 && strings.Contains(parts[2], "ro") {
+			m.Options = append(m.Options, "ro")
+		} else {
+			m.Options = append(m.Options, "rw")
+		}
+		mounts = append(mounts, m)
+	}
+	if len(mounts) > 0 {
+		specOpts = append(specOpts, oci.WithMounts(mounts))
+	}
+
+	// Resource limits
+	if cfg.Resources.Memory > 0 || cfg.Resources.NanoCPUs > 0 {
+		specOpts = append(specOpts, withResources(cfg.Resources))
+	}
+
+	labelData, _ := json.Marshal(cfg)
+
+	ctr, err := r.client.NewContainer(ctx, cfg.ID,
+		client.WithImage(img),
+		client.WithNewSnapshot(cfg.ID+"-snapshot", img),
+		client.WithNewSpec(specOpts...),
+		client.WithContainerLabels(map[string]string{
+			"glx.name":   cfg.Name,
+			"glx.config": string(labelData),
+		}),
+		withContainerLabels(cfg.Labels),
+	)
+	if err != nil {
+		return nil, fmt.Errorf("create container: %w", err)
+	}
+	_ = ctr
+
+	return r.InspectContainer(ctx, cfg.ID)
+}
+
+func withContainerLabels(labels map[string]string) client.NewContainerOpts {
+	return func(ctx context.Context, _ *client.Client, c *containers.Container) error {
+		if c.Labels == nil {
+			c.Labels = make(map[string]string)
+		}
+		for k, v := range labels {
+			c.Labels[k] = v
+		}
+		return nil
+	}
+}
+
+func withResources(r Resources) oci.SpecOpts {
+	return func(ctx context.Context, _ oci.Client, _ *containers.Container, s *specs.Spec) error {
+		if s.Linux == nil {
+			s.Linux = &specs.Linux{}
+		}
+		if s.Linux.Resources == nil {
+			s.Linux.Resources = &specs.LinuxResources{}
+		}
+		if r.Memory > 0 {
+			s.Linux.Resources.Memory = &specs.LinuxMemory{
+				Limit: &r.Memory,
+			}
+		}
+		if r.NanoCPUs > 0 {
+			period := uint64(100000)
+			quota := r.NanoCPUs * int64(period) / 1e9
+			s.Linux.Resources.CPU = &specs.LinuxCPU{
+				Period: &period,
+				Quota:  &quota,
+			}
+		}
+		if r.CPUShares > 0 {
+			shares := uint64(r.CPUShares)
+			if s.Linux.Resources.CPU == nil {
+				s.Linux.Resources.CPU = &specs.LinuxCPU{}
+			}
+			s.Linux.Resources.CPU.Shares = &shares
+		}
+		if r.PidsLimit != nil {
+			pidsLimit := *r.PidsLimit
+			s.Linux.Resources.Pids = &specs.LinuxPids{Limit: &pidsLimit}
+		}
+		return nil
+	}
+}
+
+func (r *ContainerdRuntime) StartContainer(ctx context.Context, id string) error {
+	ctx = r.ctx(ctx)
+	ctr, err := r.client.LoadContainer(ctx, id)
+	if err != nil {
+		return fmt.Errorf("container %s not found: %w", id, err)
+	}
+
+	// Check if task already exists
+	task, err := ctr.Task(ctx, nil)
+	if err == nil {
+		status, _ := task.Status(ctx)
+		if status.Status == client.Running {
+			return nil
+		}
+		if status.Status == client.Stopped {
+			task.Delete(ctx)
+		}
+	}
+
+	task, err = ctr.NewTask(ctx, cio.NewCreator(cio.WithStdio))
+	if err != nil {
+		return fmt.Errorf("create task: %w", err)
+	}
+	if err := task.Start(ctx); err != nil {
+		task.Delete(ctx)
+		return fmt.Errorf("start task: %w", err)
+	}
+	return nil
+}
+
+func (r *ContainerdRuntime) StopContainer(ctx context.Context, id, stopSignal string, timeout *int) error {
+	ctx = r.ctx(ctx)
+	ctr, err := r.client.LoadContainer(ctx, id)
+	if err != nil {
+		return fmt.Errorf("container %s not found: %w", id, err)
+	}
+	task, err := ctr.Task(ctx, nil)
+	if err != nil {
+		return nil // already stopped
+	}
+
+	sig := syscall.SIGTERM
+	if stopSignal != "" {
+		if s, err := signalFromString(stopSignal); err == nil {
+			sig = s
+		}
+	}
+
+	if err := task.Kill(ctx, sig); err != nil {
+		return err
+	}
+
+	waitTimeout := 10 * time.Second
+	if timeout != nil {
+		waitTimeout = time.Duration(*timeout) * time.Second
+	}
+
+	waitCh, err := task.Wait(ctx)
+	if err != nil {
+		return err
+	}
+
+	select {
+	case <-waitCh:
+	case <-time.After(waitTimeout):
+		task.Kill(ctx, syscall.SIGKILL)
+		<-waitCh
+	}
+	_, err = task.Delete(ctx)
+	return err
+}
+
+func (r *ContainerdRuntime) KillContainer(ctx context.Context, id, signal string) error {
+	ctx = r.ctx(ctx)
+	ctr, err := r.client.LoadContainer(ctx, id)
+	if err != nil {
+		return fmt.Errorf("container %s not found: %w", id, err)
+	}
+	task, err := ctr.Task(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("container %s has no running task: %w", id, err)
+	}
+
+	sig := syscall.SIGKILL
+	if signal != "" {
+		if s, err := signalFromString(signal); err == nil {
+			sig = s
+		}
+	}
+	return task.Kill(ctx, sig)
+}
+
+func (r *ContainerdRuntime) RestartContainer(ctx context.Context, id string, timeout *int) error {
+	if err := r.StopContainer(ctx, id, "", timeout); err != nil {
+		return err
+	}
+	return r.StartContainer(ctx, id)
+}
+
+func (r *ContainerdRuntime) RemoveContainer(ctx context.Context, id string, force, removeVolumes bool) error {
+	ctx = r.ctx(ctx)
+	ctr, err := r.client.LoadContainer(ctx, id)
+	if err != nil {
+		return fmt.Errorf("container %s not found: %w", id, err)
+	}
+
+	task, err := ctr.Task(ctx, nil)
+	if err == nil {
+		if force {
+			task.Kill(ctx, syscall.SIGKILL)
+			waitCh, _ := task.Wait(ctx)
+			if waitCh != nil {
+				select {
+				case <-waitCh:
+				case <-time.After(5 * time.Second):
+				}
+			}
+		}
+		task.Delete(ctx)
+	}
+
+	return ctr.Delete(ctx, client.WithSnapshotCleanup)
+}
+
+func (r *ContainerdRuntime) InspectContainer(ctx context.Context, id string) (*ContainerInfo, error) {
+	ctx = r.ctx(ctx)
+	ctr, err := r.client.LoadContainer(ctx, id)
+	if err != nil {
+		return nil, fmt.Errorf("container %s not found: %w", id, err)
+	}
+	return r.containerToInfo(ctx, ctr)
+}
+
+func (r *ContainerdRuntime) ListContainers(ctx context.Context, all bool, filters map[string][]string) ([]*ContainerInfo, error) {
+	ctx = r.ctx(ctx)
+	ctrs, err := r.client.Containers(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	var result []*ContainerInfo
+	for _, ctr := range ctrs {
+		info, err := r.containerToInfo(ctx, ctr)
+		if err != nil {
+			r.log.Warn("failed to inspect container", zap.String("id", ctr.ID()), zap.Error(err))
+			continue
+		}
+		if !all && info.State != StateRunning {
+			continue
+		}
+		result = append(result, info)
+	}
+	return result, nil
+}
+
+func (r *ContainerdRuntime) containerToInfo(ctx context.Context, ctr client.Container) (*ContainerInfo, error) {
+	meta, err := ctr.Info(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	info := &ContainerInfo{
+		ID:        ctr.ID(),
+		Name:      "/" + meta.Labels["glx.name"],
+		Image:     meta.Image,
+		CreatedAt: meta.CreatedAt,
+		Labels:    meta.Labels,
+	}
+
+	// Determine state from task
+	task, err := ctr.Task(ctx, nil)
+	if err != nil {
+		info.State = StateCreated
+		info.Status = "Created"
+	} else {
+		status, err := task.Status(ctx)
+		if err != nil {
+			info.State = StateCreated
+		} else {
+			switch status.Status {
+			case client.Running:
+				info.State = StateRunning
+				info.Status = "Up"
+				info.Pid = int(task.Pid())
+			case client.Stopped:
+				info.State = StateExited
+				info.ExitCode = int32(status.ExitStatus)
+				info.Status = fmt.Sprintf("Exited (%d)", status.ExitStatus)
+				info.FinishedAt = status.ExitTime
+			case client.Paused:
+				info.State = StatePaused
+				info.Status = "Paused"
+			default:
+				info.State = StateCreated
+				info.Status = "Created"
+			}
+		}
+	}
+
+	return info, nil
+}
+
+func (r *ContainerdRuntime) WaitContainer(ctx context.Context, id, condition string) (<-chan WaitResult, error) {
+	rCtx := r.ctx(ctx)
+	ctr, err := r.client.LoadContainer(rCtx, id)
+	if err != nil {
+		return nil, fmt.Errorf("container %s not found: %w", id, err)
+	}
+	task, err := ctr.Task(rCtx, nil)
+	if err != nil {
+		ch := make(chan WaitResult, 1)
+		ch <- WaitResult{ExitCode: 0}
+		return ch, nil
+	}
+
+	exitCh, err := task.Wait(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	out := make(chan WaitResult, 1)
+	go func() {
+		select {
+		case e := <-exitCh:
+			out <- WaitResult{ExitCode: int64(e.ExitCode())}
+		case <-ctx.Done():
+			out <- WaitResult{Err: ctx.Err()}
+		}
+	}()
+	return out, nil
+}
+
+func (r *ContainerdRuntime) RenameContainer(ctx context.Context, id, name string) error {
+	ctx = r.ctx(ctx)
+	ctr, err := r.client.LoadContainer(ctx, id)
+	if err != nil {
+		return err
+	}
+	return ctr.Update(ctx, func(ctx context.Context, client *client.Client, c *containers.Container) error {
+		if c.Labels == nil {
+			c.Labels = make(map[string]string)
+		}
+		c.Labels["glx.name"] = name
+		return nil
+	})
+}
+
+func (r *ContainerdRuntime) PauseContainer(ctx context.Context, id string) error {
+	ctx = r.ctx(ctx)
+	ctr, err := r.client.LoadContainer(ctx, id)
+	if err != nil {
+		return err
+	}
+	task, err := ctr.Task(ctx, nil)
+	if err != nil {
+		return err
+	}
+	return task.Pause(ctx)
+}
+
+func (r *ContainerdRuntime) UnpauseContainer(ctx context.Context, id string) error {
+	ctx = r.ctx(ctx)
+	ctr, err := r.client.LoadContainer(ctx, id)
+	if err != nil {
+		return err
+	}
+	task, err := ctr.Task(ctx, nil)
+	if err != nil {
+		return err
+	}
+	return task.Resume(ctx)
+}
+
+func (r *ContainerdRuntime) ResizeContainerTTY(ctx context.Context, id string, height, width uint) error {
+	ctx = r.ctx(ctx)
+	ctr, err := r.client.LoadContainer(ctx, id)
+	if err != nil {
+		return err
+	}
+	task, err := ctr.Task(ctx, nil)
+	if err != nil {
+		return err
+	}
+	return task.Resize(ctx, uint32(width), uint32(height))
+}
+
+func (r *ContainerdRuntime) ContainerTop(ctx context.Context, id, psArgs string) ([]string, [][]string, error) {
+	// Use /proc to list processes in the container's cgroup.
+	// For now return a minimal stub.
+	ctx = r.ctx(ctx)
+	ctr, err := r.client.LoadContainer(ctx, id)
+	if err != nil {
+		return nil, nil, err
+	}
+	task, err := ctr.Task(ctx, nil)
+	if err != nil {
+		return nil, nil, fmt.Errorf("container is not running")
+	}
+	pid := task.Pid()
+	titles := []string{"UID", "PID", "PPID", "C", "STIME", "TTY", "TIME", "CMD"}
+	rows := [][]string{
+		{"root", strconv.Itoa(int(pid)), "0", "0", "-", "?", "00:00:00", "init"},
+	}
+	return titles, rows, nil
+}
+
+func signalFromString(s string) (syscall.Signal, error) {
+	s = strings.ToUpper(strings.TrimPrefix(strings.TrimPrefix(s, "SIG"), "sig"))
+	switch s {
+	case "HUP", "1":
+		return syscall.SIGHUP, nil
+	case "INT", "2":
+		return syscall.SIGINT, nil
+	case "QUIT", "3":
+		return syscall.SIGQUIT, nil
+	case "KILL", "9":
+		return syscall.SIGKILL, nil
+	case "TERM", "15":
+		return syscall.SIGTERM, nil
+	case "USR1", "10":
+		return syscall.SIGUSR1, nil
+	case "USR2", "12":
+		return syscall.SIGUSR2, nil
+	default:
+		n, err := strconv.Atoi(s)
+		if err != nil {
+			return 0, fmt.Errorf("unknown signal %s", s)
+		}
+		return syscall.Signal(n), nil
+	}
+}
+
+// io.Reader/Writer stubs for interfaces that need them
+var _ = io.EOF
