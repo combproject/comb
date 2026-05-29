@@ -146,6 +146,41 @@ func New(ctx context.Context, dataDir, containerdSocket, namespace string, log *
 // Client returns the underlying BuildKit client.
 func (b *Builder) Client() *client.Client { return b.client }
 
+// PruneResult is the outcome of a build cache prune.
+type PruneResult struct {
+	CachesDeleted  []string
+	SpaceReclaimed int64
+}
+
+// Prune deletes build cache records and reports the freed space (docker
+// builder prune / POST /build/prune). When all is false only unused
+// (reclaimable) cache is removed; keepDuration and reservedSpace, when > 0,
+// constrain what is kept.
+func (b *Builder) Prune(ctx context.Context, all bool, keepDuration time.Duration, reservedSpace int64) (*PruneResult, error) {
+	ch := make(chan client.UsageInfo)
+	res := &PruneResult{CachesDeleted: []string{}}
+	done := make(chan struct{})
+	go func() {
+		for u := range ch {
+			res.CachesDeleted = append(res.CachesDeleted, u.ID)
+			res.SpaceReclaimed += u.Size
+		}
+		close(done)
+	}()
+
+	var opts []client.PruneOption
+	if all {
+		opts = append(opts, client.PruneAll)
+	}
+	if keepDuration > 0 || reservedSpace > 0 {
+		opts = append(opts, client.WithKeepOpt(keepDuration, reservedSpace, 0, 0))
+	}
+	err := b.client.Prune(ctx, ch, opts...)
+	close(ch)
+	<-done
+	return res, err
+}
+
 // Close shuts down the embedded worker gracefully.
 func (b *Builder) Close() error {
 	b.client.Close()

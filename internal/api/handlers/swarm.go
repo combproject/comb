@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"os"
+	"strconv"
 	"strings"
 	"time"
 
@@ -432,10 +433,61 @@ func (fw *flushWriter) Write(p []byte) (int, error) {
 }
 
 func (h *Handler) BuildPrune(w http.ResponseWriter, r *http.Request) {
+	if h.builder == nil {
+		// No embedded builder: nothing to prune (Docker-shaped empty result).
+		writeJSON(w, http.StatusOK, map[string]interface{}{
+			"CachesDeleted":  []string{},
+			"SpaceReclaimed": 0,
+		})
+		return
+	}
+
+	q := r.URL.Query()
+	all := q.Get("all") == "1" || strings.EqualFold(q.Get("all"), "true")
+
+	// keep-storage (legacy) and reserved-space both cap retained cache bytes.
+	var reserved int64
+	if v := parseInt64(q.Get("keep-storage")); v > 0 {
+		reserved = v
+	}
+	if v := parseInt64(q.Get("reserved-space")); v > 0 {
+		reserved = v
+	}
+
+	// filters={"until":["24h"]} → keepDuration.
+	var keep time.Duration
+	if f := q.Get("filters"); f != "" {
+		var filters map[string][]string
+		if json.Unmarshal([]byte(f), &filters) == nil {
+			if until, ok := filters["until"]; ok && len(until) > 0 {
+				if d, err := time.ParseDuration(until[0]); err == nil {
+					keep = d
+				}
+			}
+		}
+	}
+
+	res, err := h.builder.Prune(r.Context(), all, keep, reserved)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return
+	}
 	writeJSON(w, http.StatusOK, map[string]interface{}{
-		"CachesDeleted":  []string{},
-		"SpaceReclaimed": 0,
+		"CachesDeleted":  res.CachesDeleted,
+		"SpaceReclaimed": res.SpaceReclaimed,
 	})
+}
+
+// parseInt64 parses a base-10 int64, returning 0 on error/empty.
+func parseInt64(s string) int64 {
+	if s == "" {
+		return 0
+	}
+	n, err := strconv.ParseInt(s, 10, 64)
+	if err != nil {
+		return 0
+	}
+	return n
 }
 
 // newID generates a random 32-char hex identifier for services/tasks.
