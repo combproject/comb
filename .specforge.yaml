@@ -1,0 +1,14 @@
+stack: api-fastapi
+projectName: comb
+templateSource: AP-DIGITAL-SERVICES/spec-templates
+templateBranch: main
+specsDir: specs
+decisions:
+  caching: none
+  queue: none
+  streaming: none
+  backgroundJobs: none
+  search: none
+  fileStorage: none
+  apiStyle: rest
+  authStrategy: jwt
