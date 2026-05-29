@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"strings"
 
 	"github.com/combproject/comb/internal/events"
 	"github.com/go-chi/chi/v5"
@@ -42,7 +43,9 @@ func (h *Handler) CreateImage(w http.ResponseWriter, r *http.Request) {
 	fromImage := r.URL.Query().Get("fromImage")
 	tag := r.URL.Query().Get("tag")
 	ref := fromImage
-	if tag != "" && tag != "latest" {
+	// Docker clients send the tag separately; append it unless fromImage already
+	// carries a tag or digest. (PullImage also normalizes as a safety net.)
+	if tag != "" && !strings.ContainsAny(fromImage, "@") && !hasTag(fromImage) {
 		ref = fromImage + ":" + tag
 	}
 	if ref == "" {
@@ -61,11 +64,28 @@ func (h *Handler) CreateImage(w http.ResponseWriter, r *http.Request) {
 	}()
 	defer pr.Close()
 
-	io.Copy(w, pr)
+	if _, err := io.Copy(w, pr); err != nil {
+		// Surface a Docker-shaped error frame so clients detect pull failures
+		// instead of seeing a silently-truncated stream.
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"error":       err.Error(),
+			"errorDetail": map[string]string{"message": err.Error()},
+		})
+		if flusher != nil {
+			flusher.Flush()
+		}
+		return
+	}
 	if flusher != nil {
 		flusher.Flush()
 	}
 	h.bus.Publish(events.Event{Type: events.TypeImage, Action: events.ActionPull, ID: ref})
+}
+
+// hasTag reports whether ref's final path segment already has a ":tag".
+func hasTag(ref string) bool {
+	slash := strings.LastIndex(ref, "/")
+	return strings.Contains(ref[slash+1:], ":")
 }
 
 func (h *Handler) InspectImage(w http.ResponseWriter, r *http.Request) {

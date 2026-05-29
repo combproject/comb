@@ -21,6 +21,7 @@
     "containers.named_volume_mount_applied": "fail",
     "exec.post_exec_id_start_hijack_framing": "env",
     "images.get_images_json": "pass",
+    "images.post_images_create_pull": "pass",
     "images.get_images_search": "fail",
     "images.get_distribution_name_json": "fail",
     "images.post_commit": "fail",

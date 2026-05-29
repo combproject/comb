@@ -1,7 +1,10 @@
 package compat_test
 
 import (
+	"fmt"
+	"io"
 	"net/http"
+	"strings"
 	"testing"
 
 	"github.com/combproject/comb/test/compat/harness"
@@ -19,6 +22,29 @@ func TestImageConformance(t *testing.T) {
 		if _, ok := b.DecodeJSONArray(resp); !ok {
 			t.Errorf("GET /images/json did not return a JSON array (status %d)", resp.StatusCode)
 		}
+	})
+
+	t.Run("pull", func(t *testing.T) {
+		b := harness.Check(rec, "images", "POST /images/create (pull)", "FR-001")
+		if !d.IsLive() {
+			b.Env("requires a live daemon (containerd + network)")
+			return
+		}
+		resp := d.Do(t, http.MethodPost, "/images/create?fromImage=busybox&tag=latest", nil)
+		defer resp.Body.Close()
+		if resp.StatusCode != http.StatusOK {
+			b.Fail(fmt.Sprintf("pull status %d, want 200", resp.StatusCode))
+			t.Errorf("pull status = %d", resp.StatusCode)
+			return
+		}
+		body, _ := io.ReadAll(resp.Body)
+		s := string(body)
+		if strings.Contains(s, `"error"`) || !strings.Contains(s, "Pull complete") {
+			b.Fail("pull stream did not complete cleanly: " + s)
+			t.Errorf("pull stream: %s", s)
+			return
+		}
+		b.Pass("live pull completed (tag normalized, Pull complete frame)")
 	})
 
 	t.Run("search_catalogued_fail", func(t *testing.T) {

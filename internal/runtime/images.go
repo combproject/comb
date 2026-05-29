@@ -9,15 +9,25 @@ import (
 	"github.com/containerd/containerd/v2/core/images/archive"
 	"github.com/containerd/containerd/v2/pkg/namespaces"
 	"github.com/containerd/platforms"
+	"github.com/distribution/reference"
 )
 
 func (r *ContainerdRuntime) PullImage(ctx context.Context, ref string, out io.Writer) error {
 	ctx = namespaces.WithNamespace(ctx, combNamespace)
 
+	// Normalize so short refs ("busybox", "busybox:1.36") and tag-less refs
+	// become fully-qualified ("docker.io/library/busybox:latest") — containerd's
+	// resolver requires an explicit tag or digest.
+	named, err := reference.ParseDockerRef(ref)
+	if err != nil {
+		return fmt.Errorf("parse image ref %q: %w", ref, err)
+	}
+	ref = named.String()
+
 	if out != nil {
 		fmt.Fprintf(out, `{"status":"Pulling %s"}`+"\n", ref)
 	}
-	_, err := r.client.Pull(ctx, ref, client.WithPullUnpack)
+	_, err = r.client.Pull(ctx, ref, client.WithPullUnpack)
 	if err != nil {
 		return fmt.Errorf("pull %s: %w", ref, err)
 	}
