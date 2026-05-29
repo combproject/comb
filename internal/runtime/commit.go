@@ -83,7 +83,14 @@ func (r *ContainerdRuntime) CommitContainer(ctx context.Context, containerID, re
 	if err != nil {
 		return "", fmt.Errorf("create diff: %w", err)
 	}
+	// The walking differ records the uncompressed (diffID) digest as a content
+	// label on the layer blob rather than in the descriptor annotations.
 	diffID := layerDesc.Annotations[labels.LabelUncompressed]
+	if diffID == "" {
+		if li, ierr := cs.Info(ctx, layerDesc.Digest); ierr == nil {
+			diffID = li.Labels[labels.LabelUncompressed]
+		}
+	}
 	if diffID == "" {
 		return "", fmt.Errorf("diff layer missing uncompressed digest")
 	}
