@@ -31,7 +31,7 @@ const (
 	ServiceModeGlobal     ServiceMode = "global"
 )
 
-// NodeSpec is the authoritative cluster record for a glxd node.
+// NodeSpec is the authoritative cluster record for a combd node.
 type NodeSpec struct {
 	ID          string    `json:"id"`
 	Hostname    string    `json:"hostname"`

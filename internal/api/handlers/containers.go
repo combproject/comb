@@ -10,10 +10,10 @@ import (
 	"time"
 
 	"github.com/go-chi/chi/v5"
-	"github.com/glxproject/glx/internal/events"
-	"github.com/glxproject/glx/internal/runtime"
-	"github.com/glxproject/glx/pkg/hijack"
-	"github.com/glxproject/glx/pkg/streamio"
+	"github.com/combproject/comb/internal/events"
+	"github.com/combproject/comb/internal/runtime"
+	"github.com/combproject/comb/pkg/hijack"
+	"github.com/combproject/comb/pkg/streamio"
 )
 
 func (h *Handler) ListContainers(w http.ResponseWriter, r *http.Request) {

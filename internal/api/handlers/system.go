@@ -6,7 +6,7 @@ import (
 	"runtime"
 	"time"
 
-	"github.com/glxproject/glx/pkg/version"
+	"github.com/combproject/comb/pkg/version"
 )
 
 func (h *Handler) Ping(w http.ResponseWriter, r *http.Request) {
@@ -19,7 +19,7 @@ func (h *Handler) Ping(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) Version(w http.ResponseWriter, r *http.Request) {
 	hostname, _ := os.Hostname()
 	writeJSON(w, http.StatusOK, map[string]interface{}{
-		"Platform": map[string]string{"Name": "glx"},
+		"Platform": map[string]string{"Name": "comb"},
 		"Version":  version.Version,
 		"ApiVersion": version.APIVersion,
 		"MinAPIVersion": version.MinAPIVersion,

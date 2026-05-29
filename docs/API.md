@@ -1,9 +1,9 @@
 # Referência da API
 
-O `glxd` expõe a **Docker Engine API v1.41** (mínima suportada: `1.24`). O
+O `combd` expõe a **Docker Engine API v1.41** (mínima suportada: `1.24`). O
 objetivo é compatibilidade direta com o `docker` CLI, `docker compose` e SDKs.
 
-- **Transporte:** HTTP sobre socket Unix (`/run/glx/glxd.sock`) e, opcionalmente,
+- **Transporte:** HTTP sobre socket Unix (`/run/comb/combd.sock`) e, opcionalmente,
   TCP (`listen_addr`).
 - **Versionamento:** o prefixo `/v1.41/...` é aceito e removido pelo middleware
   `StripVersionPrefix`, então `/containers/json` e `/v1.41/containers/json` são
@@ -168,10 +168,10 @@ Marco 3 do [roadmap](ROADMAP.md) (TLS + auth).
 ## Exemplos
 
 ```bash
-export DOCKER_HOST=unix:///run/glx/glxd.sock
+export DOCKER_HOST=unix:///run/comb/combd.sock
 
 # chamadas diretas via curl no socket
-curl --unix-socket /run/glx/glxd.sock http://localhost/_ping
-curl --unix-socket /run/glx/glxd.sock http://localhost/version
-curl --unix-socket /run/glx/glxd.sock http://localhost/containers/json?all=1
+curl --unix-socket /run/comb/combd.sock http://localhost/_ping
+curl --unix-socket /run/comb/combd.sock http://localhost/version
+curl --unix-socket /run/comb/combd.sock http://localhost/containers/json?all=1
 ```

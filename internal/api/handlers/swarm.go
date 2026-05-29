@@ -13,8 +13,8 @@ import (
 	"github.com/go-chi/chi/v5"
 	"go.uber.org/zap"
 
-	"github.com/glxproject/glx/internal/build"
-	"github.com/glxproject/glx/internal/store"
+	"github.com/combproject/comb/internal/build"
+	"github.com/combproject/comb/internal/store"
 )
 
 // ─── Swarm ───────────────────────────────────────────────────────────────────
@@ -61,7 +61,7 @@ func (h *Handler) SwarmInit(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, h.cl.NodeID())
 		return
 	}
-	writeJSON(w, http.StatusOK, "glx-node-id")
+	writeJSON(w, http.StatusOK, "comb-node-id")
 }
 
 func (h *Handler) SwarmJoin(w http.ResponseWriter, r *http.Request) {

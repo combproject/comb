@@ -12,7 +12,7 @@ import (
 )
 
 func (r *ContainerdRuntime) PullImage(ctx context.Context, ref string, out io.Writer) error {
-	ctx = namespaces.WithNamespace(ctx, glxNamespace)
+	ctx = namespaces.WithNamespace(ctx, combNamespace)
 
 	if out != nil {
 		fmt.Fprintf(out, `{"status":"Pulling %s"}`+"\n", ref)
@@ -28,7 +28,7 @@ func (r *ContainerdRuntime) PullImage(ctx context.Context, ref string, out io.Wr
 }
 
 func (r *ContainerdRuntime) PushImage(ctx context.Context, ref string, out io.Writer) error {
-	ctx = namespaces.WithNamespace(ctx, glxNamespace)
+	ctx = namespaces.WithNamespace(ctx, combNamespace)
 	img, err := r.client.GetImage(ctx, ref)
 	if err != nil {
 		return fmt.Errorf("image %s not found: %w", ref, err)
@@ -46,7 +46,7 @@ func (r *ContainerdRuntime) PushImage(ctx context.Context, ref string, out io.Wr
 }
 
 func (r *ContainerdRuntime) ListImages(ctx context.Context, filters map[string][]string) ([]*ImageInfo, error) {
-	ctx = namespaces.WithNamespace(ctx, glxNamespace)
+	ctx = namespaces.WithNamespace(ctx, combNamespace)
 	imgs, err := r.client.ListImages(ctx)
 	if err != nil {
 		return nil, err
@@ -63,7 +63,7 @@ func (r *ContainerdRuntime) ListImages(ctx context.Context, filters map[string][
 }
 
 func (r *ContainerdRuntime) InspectImage(ctx context.Context, ref string) (*ImageInfo, error) {
-	ctx = namespaces.WithNamespace(ctx, glxNamespace)
+	ctx = namespaces.WithNamespace(ctx, combNamespace)
 	img, err := r.client.GetImage(ctx, ref)
 	if err != nil {
 		return nil, fmt.Errorf("image %s not found: %w", ref, err)
@@ -94,12 +94,12 @@ func (r *ContainerdRuntime) imageToInfo(ctx context.Context, img client.Image) (
 }
 
 func (r *ContainerdRuntime) RemoveImage(ctx context.Context, ref string, force, pruneChildren bool) error {
-	ctx = namespaces.WithNamespace(ctx, glxNamespace)
+	ctx = namespaces.WithNamespace(ctx, combNamespace)
 	return r.client.ImageService().Delete(ctx, ref)
 }
 
 func (r *ContainerdRuntime) TagImage(ctx context.Context, src, target string) error {
-	ctx = namespaces.WithNamespace(ctx, glxNamespace)
+	ctx = namespaces.WithNamespace(ctx, combNamespace)
 	img, err := r.client.GetImage(ctx, src)
 	if err != nil {
 		return fmt.Errorf("source image %s not found: %w", src, err)
@@ -111,7 +111,7 @@ func (r *ContainerdRuntime) TagImage(ctx context.Context, src, target string) er
 }
 
 func (r *ContainerdRuntime) LoadImage(ctx context.Context, rd io.Reader, out io.Writer) error {
-	ctx = namespaces.WithNamespace(ctx, glxNamespace)
+	ctx = namespaces.WithNamespace(ctx, combNamespace)
 	imgs, err := r.client.Import(ctx, rd)
 	if err != nil {
 		return err
@@ -125,7 +125,7 @@ func (r *ContainerdRuntime) LoadImage(ctx context.Context, rd io.Reader, out io.
 }
 
 func (r *ContainerdRuntime) SaveImage(ctx context.Context, refs []string, w io.Writer) error {
-	ctx = namespaces.WithNamespace(ctx, glxNamespace)
+	ctx = namespaces.WithNamespace(ctx, combNamespace)
 	is := r.client.ImageService()
 	cs := r.client.ContentStore()
 
@@ -137,7 +137,7 @@ func (r *ContainerdRuntime) SaveImage(ctx context.Context, refs []string, w io.W
 }
 
 func (r *ContainerdRuntime) ImageHistory(ctx context.Context, ref string) ([]*ImageHistoryItem, error) {
-	ctx = namespaces.WithNamespace(ctx, glxNamespace)
+	ctx = namespaces.WithNamespace(ctx, combNamespace)
 	img, err := r.client.GetImage(ctx, ref)
 	if err != nil {
 		return nil, err
@@ -152,7 +152,7 @@ func (r *ContainerdRuntime) ImageHistory(ctx context.Context, ref string) ([]*Im
 }
 
 func (r *ContainerdRuntime) PruneImages(ctx context.Context, filters map[string][]string) ([]string, uint64, error) {
-	ctx = namespaces.WithNamespace(ctx, glxNamespace)
+	ctx = namespaces.WithNamespace(ctx, combNamespace)
 	imgs, err := r.client.ListImages(ctx)
 	if err != nil {
 		return nil, 0, err

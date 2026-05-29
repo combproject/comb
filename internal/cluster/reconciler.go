@@ -6,8 +6,8 @@ import (
 
 	"go.uber.org/zap"
 
-	"github.com/glxproject/glx/internal/runtime"
-	"github.com/glxproject/glx/internal/store"
+	"github.com/combproject/comb/internal/runtime"
+	"github.com/combproject/comb/internal/store"
 )
 
 // StartReconciler starts a goroutine that watches the Raft FSM for task
@@ -54,10 +54,10 @@ func (c *Cluster) startTask(ctx context.Context, rt runtime.Runtime, t *store.Ta
 		Cmd:        svc.Command,
 		Env:        svc.Env,
 		Labels:     map[string]string{
-			"glx.service.id":   svc.ID,
-			"glx.service.name": svc.Name,
-			"glx.task.id":      t.ID,
-			"glx.task.slot":    fmt.Sprintf("%d", t.Slot),
+			"comb.service.id":   svc.ID,
+			"comb.service.name": svc.Name,
+			"comb.task.id":      t.ID,
+			"comb.task.slot":    fmt.Sprintf("%d", t.Slot),
 		},
 	}
 

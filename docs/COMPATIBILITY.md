@@ -1,9 +1,9 @@
 # Compatibilidade com o Docker — onde estamos
 
-Este documento responde à pergunta: **quão perto o GLX está de ser uma versão
+Este documento responde à pergunta: **quão perto o Comb está de ser uma versão
 100% open source do Docker?**
 
-Resumo executivo: o GLX já cobre o **núcleo do Docker Engine de nó único**
+Resumo executivo: o Comb já cobre o **núcleo do Docker Engine de nó único**
 (containers, imagens, build, exec, logs, stats, cp) com fidelidade boa, porque
 delega ao containerd e ao BuildKit. As maiores lacunas estão em **networking**,
 **persistência de volumes/redes**, **políticas de runtime** (port publishing,
@@ -125,7 +125,7 @@ Legenda: ✅ implementado · 🟡 parcial · ⛔ stub/ausente
 | tasks ls / inspect | 🟡 | |
 | secrets / configs | ⛔ | stubs ("cluster mode not enabled") |
 | proxy cross-node de API | ⛔ | implementado em `cluster/proxy`, **não conectado** |
-| CLI `glx cluster/node/service` | ⛔ | placeholders "Phase 3" |
+| CLI `comb cluster/node/service` | ⛔ | placeholders "Phase 3" |
 
 ## Segurança / operação
 
@@ -155,7 +155,7 @@ Em ordem de impacto para paridade prática no dia a dia:
 2. Completar **services** (update, rollback, logs agregados, escala).
 3. **secrets/configs** reais e distribuídos.
 4. **Overlay network** multi-host.
-5. CLI `glx` funcional (sair dos placeholders).
+5. CLI `comb` funcional (sair dos placeholders).
 6. Bidding distribuído por gossip (Fase 4).
 
 ---
@@ -165,7 +165,7 @@ Em ordem de impacto para paridade prática no dia a dia:
 As estimativas acima são qualitativas. Para um número confiável recomenda-se:
 
 - Rodar a **suíte de testes de integração do Moby/Docker** apontando
-  `DOCKER_HOST` para o `glxd`.
+  `DOCKER_HOST` para o `combd`.
 - Validar com **`docker compose`** em aplicações reais.
 - Comparar respostas de endpoint contra a
   [Engine API v1.41 spec](https://docs.docker.com/engine/api/v1.41/) (OpenAPI).

@@ -1,6 +1,6 @@
 GO      := go
-BINARY  := glxd
-CLI     := glx
+BINARY  := combd
+CLI     := comb
 OUT     := bin
 
 .PHONY: all build build-daemon build-cli test lint clean tidy fmt
@@ -11,11 +11,11 @@ build: build-daemon build-cli
 
 build-daemon:
 	@mkdir -p $(OUT)
-	$(GO) build -o $(OUT)/$(BINARY) ./cmd/glxd
+	$(GO) build -o $(OUT)/$(BINARY) ./cmd/combd
 
 build-cli:
 	@mkdir -p $(OUT)
-	$(GO) build -o $(OUT)/$(CLI) ./cmd/glx
+	$(GO) build -o $(OUT)/$(CLI) ./cmd/comb
 
 test:
 	$(GO) test ./...

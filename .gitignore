@@ -9,7 +9,7 @@ coverage.out
 coverage.html
 
 # Dados de runtime
-/var/lib/glx/
+/var/lib/comb/
 *.sock
 
 # IDE / editores

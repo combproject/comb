@@ -13,7 +13,7 @@ import (
 	"time"
 )
 
-// Proxy forwards Docker API requests to a remote glxd node.
+// Proxy forwards Docker API requests to a remote combd node.
 type Proxy struct {
 	client *http.Client
 }

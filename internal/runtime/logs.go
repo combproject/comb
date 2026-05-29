@@ -13,7 +13,7 @@ import (
 )
 
 func (r *ContainerdRuntime) Logs(ctx context.Context, id string, opts LogsOptions) (io.ReadCloser, error) {
-	ctx = namespaces.WithNamespace(ctx, glxNamespace)
+	ctx = namespaces.WithNamespace(ctx, combNamespace)
 
 	ctr, err := r.client.LoadContainer(ctx, id)
 	if err != nil {
@@ -25,9 +25,9 @@ func (r *ContainerdRuntime) Logs(ctx context.Context, id string, opts LogsOption
 	}
 	_ = info
 
-	// containerd stores logs in /run/containerd/io.containerd.runtime.v2.task/glx/<id>/log
+	// containerd stores logs in /run/containerd/io.containerd.runtime.v2.task/comb/<id>/log
 	// The exact path depends on containerd configuration.
-	logPath := filepath.Join("/run/containerd/io.containerd.runtime.v2.task/glx", id, "log")
+	logPath := filepath.Join("/run/containerd/io.containerd.runtime.v2.task/comb", id, "log")
 
 	f, err := os.Open(logPath)
 	if err != nil {
@@ -62,7 +62,7 @@ func (r *ContainerdRuntime) Logs(ctx context.Context, id string, opts LogsOption
 }
 
 func (r *ContainerdRuntime) AttachContainer(ctx context.Context, id string, stdin io.Reader, stdout, stderr io.Writer, stream, logs bool) error {
-	ctx = namespaces.WithNamespace(ctx, glxNamespace)
+	ctx = namespaces.WithNamespace(ctx, combNamespace)
 	ctr, err := r.client.LoadContainer(ctx, id)
 	if err != nil {
 		return err

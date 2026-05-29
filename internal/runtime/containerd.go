@@ -10,7 +10,7 @@ import (
 	"go.uber.org/zap"
 )
 
-const glxNamespace = "glx"
+const combNamespace = "comb"
 
 // ContainerdRuntime implements Runtime using containerd.
 type ContainerdRuntime struct {
@@ -21,7 +21,7 @@ type ContainerdRuntime struct {
 // NewContainerdRuntime connects to containerd at socketPath.
 func NewContainerdRuntime(ctx context.Context, socketPath string, log *zap.Logger) (*ContainerdRuntime, error) {
 	c, err := client.New(socketPath,
-		client.WithDefaultNamespace(glxNamespace),
+		client.WithDefaultNamespace(combNamespace),
 		client.WithTimeout(10*time.Second),
 	)
 	if err != nil {
@@ -41,7 +41,7 @@ func NewContainerdRuntime(ctx context.Context, socketPath string, log *zap.Logge
 }
 
 func (r *ContainerdRuntime) ctx(ctx context.Context) context.Context {
-	return namespaces.WithNamespace(ctx, glxNamespace)
+	return namespaces.WithNamespace(ctx, combNamespace)
 }
 
 func (r *ContainerdRuntime) Close() error {

@@ -7,13 +7,13 @@ import (
 	"os/signal"
 	"syscall"
 
-	"github.com/glxproject/glx/internal/api"
-	"github.com/glxproject/glx/internal/build"
-	"github.com/glxproject/glx/internal/cluster"
-	"github.com/glxproject/glx/internal/config"
-	"github.com/glxproject/glx/internal/events"
-	"github.com/glxproject/glx/internal/runtime"
-	"github.com/glxproject/glx/pkg/version"
+	"github.com/combproject/comb/internal/api"
+	"github.com/combproject/comb/internal/build"
+	"github.com/combproject/comb/internal/cluster"
+	"github.com/combproject/comb/internal/config"
+	"github.com/combproject/comb/internal/events"
+	"github.com/combproject/comb/internal/runtime"
+	"github.com/combproject/comb/pkg/version"
 	"github.com/spf13/cobra"
 	"go.uber.org/zap"
 	"go.uber.org/zap/zapcore"
@@ -33,25 +33,25 @@ func rootCmd() *cobra.Command {
 	)
 
 	root := &cobra.Command{
-		Use:   "glxd",
-		Short: "GLX container daemon — Docker-compatible with Hive clustering",
+		Use:   "combd",
+		Short: "Comb container daemon — Docker-compatible with Hive clustering",
 	}
 
 	serve := &cobra.Command{
 		Use:   "serve",
-		Short: "Start the GLX daemon",
+		Short: "Start the Comb daemon",
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return runDaemon(cfgFile, logLevel)
 		},
 	}
-	serve.Flags().StringVar(&cfgFile, "config", "", "config file (default: /etc/glx/glxd.toml)")
+	serve.Flags().StringVar(&cfgFile, "config", "", "config file (default: /etc/comb/combd.toml)")
 	serve.Flags().StringVar(&logLevel, "log-level", "info", "log level (debug, info, warn, error)")
 
 	versionCmd := &cobra.Command{
 		Use:   "version",
 		Short: "Print version",
 		Run: func(cmd *cobra.Command, args []string) {
-			fmt.Printf("glxd version %s (API %s)\n", version.Version, version.APIVersion)
+			fmt.Printf("combd version %s (API %s)\n", version.Version, version.APIVersion)
 		},
 	}
 
@@ -89,7 +89,7 @@ func runDaemon(cfgFile, logLevel string) error {
 	srv := api.NewServer(cfg, rt, bus, log)
 
 	// Start the embedded BuildKit worker (non-fatal — build support is optional).
-	builder, err := build.New(ctx, cfg.DataDir, cfg.ContainerdSocket, "glx", log)
+	builder, err := build.New(ctx, cfg.DataDir, cfg.ContainerdSocket, "comb", log)
 	if err != nil {
 		log.Warn("BuildKit worker failed to start — docker build will be unavailable", zap.Error(err))
 	} else {
@@ -114,7 +114,7 @@ func runDaemon(cfgFile, logLevel string) error {
 		}
 	}
 
-	log.Info("glxd starting", zap.String("version", version.Version))
+	log.Info("combd starting", zap.String("version", version.Version))
 	return srv.ListenAndServe(ctx)
 }
 

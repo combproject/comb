@@ -33,24 +33,24 @@ type ClusterConfig struct {
 func Load(cfgFile string) (*Config, error) {
 	v := viper.New()
 
-	v.SetDefault("data_dir", "/var/lib/glx")
-	v.SetDefault("socket_path", "/run/glx/glxd.sock")
+	v.SetDefault("data_dir", "/var/lib/comb")
+	v.SetDefault("socket_path", "/run/comb/combd.sock")
 	v.SetDefault("listen_addr", "")
 	v.SetDefault("containerd_socket", "/run/containerd/containerd.sock")
 	v.SetDefault("log_level", "info")
 	v.SetDefault("cluster.enabled", false)
 	v.SetDefault("cluster.bind_port", 7946)
 
-	v.SetEnvPrefix("GLX")
+	v.SetEnvPrefix("COMB")
 	v.AutomaticEnv()
 
 	if cfgFile != "" {
 		v.SetConfigFile(cfgFile)
 	} else {
-		v.SetConfigName("glxd")
+		v.SetConfigName("combd")
 		v.SetConfigType("toml")
-		v.AddConfigPath("/etc/glx")
-		v.AddConfigPath("$HOME/.glx")
+		v.AddConfigPath("/etc/comb")
+		v.AddConfigPath("$HOME/.comb")
 		v.AddConfigPath(".")
 	}
 
@@ -78,7 +78,7 @@ func Load(cfgFile string) (*Config, error) {
 func generateNodeID() string {
 	b := make([]byte, 8)
 	rand.Read(b) //nolint:errcheck
-	return "glx-" + hex.EncodeToString(b)
+	return "comb-" + hex.EncodeToString(b)
 }
 
 func (c *Config) EnsureDirs() error {

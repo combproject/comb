@@ -6,7 +6,7 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/glxproject/glx/internal/events"
+	"github.com/combproject/comb/internal/events"
 )
 
 // Events streams Docker-compatible events over SSE.

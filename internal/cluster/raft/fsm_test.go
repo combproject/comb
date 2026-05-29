@@ -6,7 +6,7 @@ import (
 
 	hraft "github.com/hashicorp/raft"
 
-	"github.com/glxproject/glx/internal/store"
+	"github.com/combproject/comb/internal/store"
 )
 
 func applyCmd(t *testing.T, fsm *FSM, op CommandType, payload interface{}) {

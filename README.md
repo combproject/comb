@@ -1,6 +1,6 @@
-# GLX
+# Comb
 
-**GLX** é um daemon de containers compatível com Docker, construído sobre
+**Comb** é um daemon de containers compatível com Docker, construído sobre
 [containerd](https://containerd.io), com uma camada opcional de clustering
 nativa chamada **Hive** (gossip + Raft + scheduler). O objetivo do projeto é
 ser uma alternativa **100% open source** ao Docker Engine + Docker Swarm,
@@ -9,46 +9,51 @@ falando a mesma API para que as ferramentas existentes (`docker` CLI,
 
 > **Status:** `v0.1.0` — em desenvolvimento ativo. O núcleo (containers,
 > imagens, build, exec, stats) já funciona via `docker` CLI contra o socket do
-> `glxd`. Networking, volumes persistentes e orquestração ainda têm lacunas
+> `combd`. Networking, volumes persistentes e orquestração ainda têm lacunas
 > importantes — veja [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md) e
 > [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ---
 
-## Por que GLX?
+## Por que Comb?
 
-| | Docker | GLX |
+| | Docker | Comb |
 |---|---|---|
 | Licença / governança | Engine OSS + camadas comerciais (Docker Desktop, etc.) | 100% open source, sem componentes proprietários |
-| Engine de container | dockerd + containerd | `glxd` fino sobre containerd |
+| Engine de container | dockerd + containerd | `combd` fino sobre containerd |
 | Build | BuildKit (integrado) | BuildKit embarcado |
 | Orquestração | Swarm (integrado) | **Hive** — gossip + Raft + scheduler de bidding |
 | API | Docker Engine API | **Mesma** Docker Engine API (v1.41) |
-| CLI | `docker` | use o `docker` existente; `glx` nativo para cluster |
+| CLI | `docker` | use o `docker` existente; `comb` nativo para cluster |
 
 A premissa central: **não reinventamos a CLI nem a API.** Apontamos o seu
-`docker` para o socket do `glxd` e tudo funciona, enquanto a camada Hive
+`docker` para o socket do `combd` e tudo funciona, enquanto a camada Hive
 substitui o Swarm por uma arquitetura de cluster mais moderna.
 
 ---
 
 ## Arquitetura em 30 segundos
 
-```
-┌──────────────┐     Docker Engine API (HTTP)      ┌─────────────────────────┐
-│  docker CLI  │ ────────────────────────────────► │         glxd            │
-│  compose/SDK │   unix:///run/glx/glxd.sock        │  ┌───────────────────┐  │
-└──────────────┘                                    │  │ API (chi router)  │  │
-                                                    │  ├───────────────────┤  │
-                                                    │  │ runtime (containerd) │
-                                                    │  │ build  (BuildKit) │  │
-                                                    │  │ Hive   (cluster)  │  │
-                                                    │  └─────────┬─────────┘  │
-                                                    └────────────┼────────────┘
-                                                                 ▼
-                                                          ┌─────────────┐
-                                                          │ containerd  │ ──► runc / OCI
-                                                          └─────────────┘
+```mermaid
+flowchart LR
+    client["docker CLI · compose · SDK"]
+
+    subgraph combd["combd (daemon)"]
+        api["API — chi router"]
+        rt["runtime"]
+        build["build — BuildKit"]
+        hive["Hive — cluster"]
+    end
+
+    containerd["containerd"]
+    runc["runc / OCI"]
+
+    client -->|"Docker Engine API<br/>unix:///run/comb/combd.sock"| api
+    api --> rt
+    api --> build
+    api --> hive
+    rt --> containerd
+    containerd --> runc
 ```
 
 Detalhes completos em [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
@@ -67,7 +72,7 @@ Detalhes completos em [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 ## Build & instalação
 
 ```bash
-make build          # gera bin/glxd e bin/glx
+make build          # gera bin/combd e bin/comb
 make install        # instala em /usr/local/bin (requer root)
 
 # Alvos auxiliares
@@ -85,16 +90,16 @@ make tidy
 ### 1. Suba o daemon
 
 ```bash
-sudo glxd serve --log-level info
-# ou apenas: sudo glxd   (serve é o comando padrão)
+sudo combd serve --log-level info
+# ou apenas: sudo combd   (serve é o comando padrão)
 ```
 
-Por padrão o daemon escuta em `unix:///run/glx/glxd.sock`.
+Por padrão o daemon escuta em `unix:///run/comb/combd.sock`.
 
-### 2. Aponte o Docker CLI para o GLX
+### 2. Aponte o Docker CLI para o Comb
 
 ```bash
-export DOCKER_HOST=unix:///run/glx/glxd.sock
+export DOCKER_HOST=unix:///run/comb/combd.sock
 
 docker version
 docker pull alpine
@@ -108,7 +113,7 @@ docker build -t myapp .
 ### 3. (Opcional) Habilite o cluster Hive
 
 ```toml
-# /etc/glx/glxd.toml
+# /etc/comb/combd.toml
 [cluster]
 enabled = true
 api_addr = "192.168.1.10:2375"
@@ -116,9 +121,9 @@ seeds = ["192.168.1.11:7946"]   # vazio = bootstrap de nó único
 ```
 
 ```bash
-glx cluster status
-glx node ls
-glx service ls
+comb cluster status
+comb node ls
+comb service ls
 ```
 
 > A camada de cluster está em **Fase 3** e ainda é parcial — veja o roadmap.
@@ -141,8 +146,8 @@ glx service ls
 
 ```
 cmd/
-  glxd/        # daemon (entry point principal)
-  glx/         # CLI nativa (comandos de cluster)
+  combd/        # daemon (entry point principal)
+  comb/         # CLI nativa (comandos de cluster)
 internal/
   api/         # servidor HTTP compatível com Docker + handlers + middleware
   runtime/     # interface Runtime + implementação sobre containerd

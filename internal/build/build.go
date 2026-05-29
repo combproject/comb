@@ -29,7 +29,7 @@ type Options struct {
 
 // Build runs a Dockerfile build and streams Docker-format progress to w.
 // On success the built image is stored in the containerd namespace used by
-// the worker (shared with the glxd runtime).
+// the worker (shared with the combd runtime).
 func (b *Builder) Build(ctx context.Context, opts Options, w io.Writer) error {
 	if opts.Dockerfile == "" {
 		opts.Dockerfile = "Dockerfile"
@@ -120,7 +120,7 @@ func joinTags(tags []string) string {
 // UnpackContext untars a Docker build context from r into a temp directory.
 // The caller is responsible for removing the directory.
 func UnpackContext(r io.Reader) (string, error) {
-	dir, err := os.MkdirTemp("", "glx-build-ctx-*")
+	dir, err := os.MkdirTemp("", "comb-build-ctx-*")
 	if err != nil {
 		return "", err
 	}

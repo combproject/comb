@@ -32,7 +32,7 @@ type execEntry struct {
 var globalExecStore = &execStore{execs: make(map[string]*execEntry)}
 
 func (r *ContainerdRuntime) CreateExec(ctx context.Context, cfg *ExecConfig) (*ExecInfo, error) {
-	ctx = namespaces.WithNamespace(ctx, glxNamespace)
+	ctx = namespaces.WithNamespace(ctx, combNamespace)
 
 	ctr, err := r.client.LoadContainer(ctx, cfg.ContainerID)
 	if err != nil {
@@ -62,7 +62,7 @@ func (r *ContainerdRuntime) CreateExec(ctx context.Context, cfg *ExecConfig) (*E
 }
 
 func (r *ContainerdRuntime) StartExec(ctx context.Context, execID string, stdin io.Reader, stdout, stderr io.Writer) error {
-	ctx = namespaces.WithNamespace(ctx, glxNamespace)
+	ctx = namespaces.WithNamespace(ctx, combNamespace)
 
 	globalExecStore.mu.RLock()
 	entry, ok := globalExecStore.execs[execID]
@@ -151,7 +151,7 @@ func (r *ContainerdRuntime) InspectExec(ctx context.Context, execID string) (*Ex
 }
 
 func (r *ContainerdRuntime) ResizeExecTTY(ctx context.Context, execID string, height, width uint) error {
-	ctx = namespaces.WithNamespace(ctx, glxNamespace)
+	ctx = namespaces.WithNamespace(ctx, combNamespace)
 
 	globalExecStore.mu.RLock()
 	entry, ok := globalExecStore.execs[execID]

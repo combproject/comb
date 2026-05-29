@@ -8,12 +8,12 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/glxproject/glx/internal/api/handlers"
-	"github.com/glxproject/glx/internal/build"
-	"github.com/glxproject/glx/internal/cluster"
-	"github.com/glxproject/glx/internal/config"
-	"github.com/glxproject/glx/internal/events"
-	"github.com/glxproject/glx/internal/runtime"
+	"github.com/combproject/comb/internal/api/handlers"
+	"github.com/combproject/comb/internal/build"
+	"github.com/combproject/comb/internal/cluster"
+	"github.com/combproject/comb/internal/config"
+	"github.com/combproject/comb/internal/events"
+	"github.com/combproject/comb/internal/runtime"
 	"go.uber.org/zap"
 )
 

@@ -3,7 +3,7 @@ package scheduler
 import (
 	"strings"
 
-	"github.com/glxproject/glx/internal/store"
+	"github.com/combproject/comb/internal/store"
 )
 
 // nodePassesConstraints returns true if the node satisfies all placement

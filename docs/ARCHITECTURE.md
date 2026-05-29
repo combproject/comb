@@ -1,6 +1,6 @@
-# Arquitetura do GLX
+# Arquitetura do Comb
 
-Este documento descreve os componentes internos do GLX, como eles se conectam
+Este documento descreve os componentes internos do Comb, como eles se conectam
 e as decisões de design. Para a comparação com o Docker e o que ainda falta,
 veja [COMPATIBILITY.md](COMPATIBILITY.md) e [ROADMAP.md](ROADMAP.md).
 
@@ -8,9 +8,9 @@ veja [COMPATIBILITY.md](COMPATIBILITY.md) e [ROADMAP.md](ROADMAP.md).
 
 ## Visão geral
 
-O GLX é deliberadamente **fino**. Ele não reimplementa runtime de container,
+O Comb é deliberadamente **fino**. Ele não reimplementa runtime de container,
 gerenciamento de snapshots ou o protocolo de registry — tudo isso é delegado ao
-**containerd**. O papel do `glxd` é:
+**containerd**. O papel do `combd` é:
 
 1. Expor a **Docker Engine API** (v1.41) para que o `docker` CLI e SDKs
    funcionem sem alteração.
@@ -18,31 +18,47 @@ gerenciamento de snapshots ou o protocolo de registry — tudo isso é delegado 
 3. Embarcar um worker **BuildKit** para `docker build`.
 4. Fornecer uma camada de cluster própria (**Hive**) como alternativa ao Swarm.
 
-```
-                   ┌───────────────────────────────────────────────┐
-                   │                    glxd                         │
- docker CLI ─────► │  internal/api  (chi router + handlers)          │
- (Engine API)      │        │                                        │
-                   │        ├──► internal/runtime ──► containerd ──► runc
-                   │        ├──► internal/build   ──► BuildKit (gRPC) │
-                   │        ├──► internal/events  (SSE bus)           │
-                   │        └──► internal/cluster (Hive)              │
-                   │                  ├── gossip  (memberlist/SWIM)   │
-                   │                  ├── raft    (hashicorp/raft)    │
-                   │                  ├── scheduler (bidding)         │
-                   │                  └── proxy   (cross-node)        │
-                   └───────────────────────────────────────────────┘
+```mermaid
+flowchart LR
+    client["docker CLI<br/>(Engine API)"]
+
+    subgraph combd["combd"]
+        api["internal/api<br/>(chi router + handlers)"]
+        rt["internal/runtime"]
+        bld["internal/build"]
+        ev["internal/events<br/>(SSE bus)"]
+
+        subgraph hive["internal/cluster (Hive)"]
+            gossip["gossip<br/>(memberlist/SWIM)"]
+            raft["raft<br/>(hashicorp/raft)"]
+            sched["scheduler<br/>(bidding)"]
+            proxy["proxy<br/>(cross-node)"]
+        end
+    end
+
+    containerd["containerd"]
+    runc["runc"]
+    buildkit["BuildKit<br/>(gRPC)"]
+
+    client --> api
+    api --> rt
+    api --> bld
+    api --> ev
+    api --> hive
+    rt --> containerd
+    containerd --> runc
+    bld --> buildkit
 ```
 
 ---
 
 ## Inicialização do daemon
 
-Sequência em `cmd/glxd/main.go` → `runDaemon()`:
+Sequência em `cmd/combd/main.go` → `runDaemon()`:
 
 1. **Logger** — `zap` em modo produção, nível configurável.
-2. **Config** — `config.Load()` lê TOML + env (`GLX_*`), aplica defaults.
-3. **Diretórios** — `cfg.EnsureDirs()` cria `/var/lib/glx`, `volumes/`,
+2. **Config** — `config.Load()` lê TOML + env (`COMB_*`), aplica defaults.
+3. **Diretórios** — `cfg.EnsureDirs()` cria `/var/lib/comb`, `volumes/`,
    `images/`, dir do socket.
 4. **Runtime** — `runtime.NewContainerdRuntime()` conecta ao socket do
    containerd.
@@ -78,7 +94,7 @@ Referência completa de endpoints em [API.md](API.md).
 - Define a interface `Runtime` (`runtime.go`) que cobre todo o ciclo de vida:
   containers, exec, imagens, logs, stats e archive (`docker cp`).
 - `ContainerdRuntime` (`containerd.go`) é a implementação concreta.
-- Usa o namespace containerd `"glx"` para isolar objetos do GLX.
+- Usa o namespace containerd `"comb"` para isolar objetos do Comb.
 - Tradução de spec: `oci.WithImageConfig`, `WithProcessArgs`, `WithEnv`,
   `WithMounts`, capabilities, privileged, readonly rootfs, e limites de recurso
   (`withResources` → cgroup v2).
@@ -97,8 +113,8 @@ de imagens, e `docker cp` via `/proc/<pid>/root`.
 
 ### `internal/build` — BuildKit embarcado
 
-- `build.Builder` sobe um worker BuildKit dentro do processo do `glxd`.
-- Expõe um socket gRPC interno em `/run/glx/buildkit.sock`.
+- `build.Builder` sobe um worker BuildKit dentro do processo do `combd`.
+- Expõe um socket gRPC interno em `/run/comb/buildkit.sock`.
 - `Build()` usa o frontend `dockerfile.v0`; `UnpackContext()` descompacta o
   contexto de build; `StreamDockerProgress()` converte o progresso para o
   formato esperado pelo `docker build`.
@@ -136,10 +152,28 @@ O estado do cluster (`internal/store`) define `NodeSpec`, `ServiceSpec`,
 `TaskPlacement`, `NetworkSpec`, `ClusterState` — todos serializados na FSM do
 Raft.
 
+Fluxo de **join** de um novo nó:
+
+```mermaid
+sequenceDiagram
+    participant novo as Novo nó
+    participant seed as Nó seed (gossip)
+    participant leader as Líder Raft
+
+    novo->>seed: gossip Join(seeds)
+    seed-->>novo: membership SWIM
+    Note over seed,leader: líder observa EventJoin em watchGossip
+    leader->>leader: store.UpsertNode(novo)
+    leader->>novo: raft AddVoter(nodeID, addr)
+    novo->>leader: WaitForLeader (sincroniza log Raft)
+    leader-->>novo: estado replicado
+    Note over leader: Arbiter.PlaceService → reconciler aplica as tasks
+```
+
 ### `internal/config` — Configuração
 
 - Baseado em [Viper](https://github.com/spf13/viper); formato TOML.
-- Defaults sensatos; override por arquivo, env (`GLX_*`) ou flags.
+- Defaults sensatos; override por arquivo, env (`COMB_*`) ou flags.
 - Detalhes em [CONFIGURATION.md](CONFIGURATION.md).
 
 ### `pkg/` — Utilitários públicos
@@ -152,13 +186,68 @@ Raft.
 
 ---
 
+## Fluxos principais
+
+### `docker run` (pull → create → start)
+
+```mermaid
+sequenceDiagram
+    actor user as docker CLI
+    participant api as combd (API)
+    participant rt as runtime
+    participant cd as containerd
+
+    user->>api: POST /images/create (pull)
+    api->>rt: PullImage(ref)
+    rt->>cd: pull + unpack snapshot
+    cd-->>rt: imagem pronta
+    rt-->>api: progresso (stream)
+    api-->>user: 200 (stream)
+
+    user->>api: POST /containers/create
+    api->>rt: CreateContainer(cfg)
+    rt->>cd: NewContainer + snapshot + OCI spec
+    cd-->>rt: container
+    rt-->>api: ContainerInfo
+    api-->>user: 201 {Id}
+
+    user->>api: POST /containers/{id}/start
+    api->>rt: StartContainer(id)
+    rt->>cd: NewTask + task.Start
+    cd-->>rt: running (pid)
+    rt-->>api: ok
+    api-->>user: 204
+```
+
+### Estados do container
+
+Espelham os estados do Docker (`internal/runtime/runtime.go`):
+
+```mermaid
+stateDiagram-v2
+    [*] --> created: CreateContainer
+    created --> running: start
+    running --> paused: pause
+    paused --> running: unpause
+    running --> restarting: restart
+    restarting --> running
+    running --> exited: stop / processo termina
+    exited --> running: start
+    running --> dead: erro fatal
+    created --> [*]: remove
+    exited --> [*]: remove
+    dead --> [*]: remove
+```
+
+---
+
 ## Modelo de processos e portas
 
 | Componente | Endereço padrão | Protocolo |
 |---|---|---|
-| API Docker (Unix) | `/run/glx/glxd.sock` | HTTP |
+| API Docker (Unix) | `/run/comb/combd.sock` | HTTP |
 | API Docker (TCP) | `listen_addr` (desabilitado por padrão) | HTTP |
-| BuildKit (interno) | `/run/glx/buildkit.sock` | gRPC |
+| BuildKit (interno) | `/run/comb/buildkit.sock` | gRPC |
 | Gossip Hive | `:7946` | UDP |
 | Raft Hive | `:7947` (`bind_port + 1`) | TCP |
 | containerd | `/run/containerd/containerd.sock` | gRPC |

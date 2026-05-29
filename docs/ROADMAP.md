@@ -30,7 +30,7 @@ nicho.
 **Objetivo:** `docker run` com rede e volumes funciona como no Docker.
 
 ### 1.1 Networking de container (bridge + IPAM)
-- Criar bridge `glx0`, alocar subnet, configurar veth pairs e iptables/nftables
+- Criar bridge `comb0`, alocar subnet, configurar veth pairs e iptables/nftables
   para NAT e port publishing.
 - Opção: integrar **CNI** (plugins já vêm via dependências do containerd) em vez
   de implementar bridge na mão — caminho mais rápido e robusto.
@@ -45,7 +45,7 @@ nicho.
   persistente (BoltDB local ou arquivos JSON em `DataDir`).
 - Arquivos: `internal/api/handlers/networks.go`, `volumes.go`, novo
   `internal/store/local` (ou reaproveitar BoltDB).
-- **Pronto quando:** redes/volumes sobrevivem a restart do `glxd`.
+- **Pronto quando:** redes/volumes sobrevivem a restart do `combd`.
 
 ### 1.3 Volumes nomeados montáveis
 - Mapear `Mounts`/volumes nomeados para mounts OCI em `CreateContainer`
@@ -55,7 +55,7 @@ nicho.
 
 ### 1.4 Restart policy
 - Implementar supervisão de containers com `--restart` (no/on-failure/always/
-  unless-stopped). Pode viver no `glxd` (watcher) ou via labels + reconciler.
+  unless-stopped). Pode viver no `combd` (watcher) ou via labels + reconciler.
 - Arquivos: `internal/runtime/` + um supervisor no daemon.
 - **Pronto quando:** container com `--restart always` reinicia após crash.
 
@@ -113,18 +113,18 @@ nicho.
 - **Overlay network** multi-host (VXLAN) para comunicação entre nós.
 - **Bidding distribuído por gossip** (Fase 4 do scheduler).
   - Arquivos: `internal/cluster/scheduler/arbiter.go`.
-- **CLI `glx`:** implementar `cluster init/join/status`, `node ls`,
+- **CLI `comb`:** implementar `cluster init/join/status`, `node ls`,
   `service ls/create/...` de verdade (hoje são placeholders).
-  - Arquivos: `cmd/glx/main.go`.
+  - Arquivos: `cmd/comb/main.go`.
 - **Pronto quando:** subir um app multi-réplica em 3 nós, escalar, atualizar e
-  sobreviver à queda de um nó — tudo via `docker`/`glx`.
+  sobreviver à queda de um nó — tudo via `docker`/`comb`.
 
 ---
 
 ## Trabalho transversal (contínuo)
 
 - **Testes de conformidade:** rodar a suíte de integração do Moby contra o
-  `glxd`; adicionar testes de contrato por endpoint em `test/`.
+  `combd`; adicionar testes de contrato por endpoint em `test/`.
 - **Cobertura de testes:** runtime, build, exec/attach e reconciler hoje não têm
   testes.
 - **Observabilidade:** métricas (Prometheus), tracing.
@@ -146,6 +146,6 @@ nicho.
 | ∞ | Conformidade + testes + packaging | contínuo | confiança e adoção |
 
 **Caminho crítico para "Docker drop-in de nó único":** Marcos 1 → 2 → 3.
-Concluídos esses três, o GLX cobre a esmagadora maioria dos fluxos de
+Concluídos esses três, o Comb cobre a esmagadora maioria dos fluxos de
 `docker`/`docker compose` em nó único, restando a orquestração (Marco 4) para
 paridade com Swarm.

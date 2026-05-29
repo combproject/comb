@@ -5,7 +5,7 @@ import (
 	"math/rand"
 	"time"
 
-	"github.com/glxproject/glx/internal/store"
+	"github.com/combproject/comb/internal/store"
 )
 
 // Bid is the placement offer produced by a single node.

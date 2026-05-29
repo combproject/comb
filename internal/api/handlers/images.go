@@ -7,7 +7,7 @@ import (
 	"net/http"
 
 	"github.com/go-chi/chi/v5"
-	"github.com/glxproject/glx/internal/events"
+	"github.com/combproject/comb/internal/events"
 )
 
 func (h *Handler) ListImages(w http.ResponseWriter, r *http.Request) {

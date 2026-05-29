@@ -6,7 +6,7 @@ import (
 
 	"go.uber.org/zap"
 
-	"github.com/glxproject/glx/internal/store"
+	"github.com/combproject/comb/internal/store"
 )
 
 func TestScheduler_EligibleNode(t *testing.T) {

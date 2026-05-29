@@ -1,4 +1,4 @@
-module github.com/glxproject/glx
+module github.com/combproject/comb
 
 go 1.26.2
 

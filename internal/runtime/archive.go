@@ -13,7 +13,7 @@ import (
 )
 
 func (r *ContainerdRuntime) CopyFromContainer(ctx context.Context, id, path string) (io.ReadCloser, ContainerPathStat, error) {
-	ctx = namespaces.WithNamespace(ctx, glxNamespace)
+	ctx = namespaces.WithNamespace(ctx, combNamespace)
 	ctr, err := r.client.LoadContainer(ctx, id)
 	if err != nil {
 		return nil, ContainerPathStat{}, fmt.Errorf("container %s not found: %w", id, err)
@@ -86,7 +86,7 @@ func writeToTar(tw *tar.Writer, hostPath, archiveName string) error {
 }
 
 func (r *ContainerdRuntime) CopyToContainer(ctx context.Context, id, path string, rd io.Reader, allowOverwriteDirWithFile bool) error {
-	ctx = namespaces.WithNamespace(ctx, glxNamespace)
+	ctx = namespaces.WithNamespace(ctx, combNamespace)
 	ctr, err := r.client.LoadContainer(ctx, id)
 	if err != nil {
 		return fmt.Errorf("container %s not found: %w", id, err)

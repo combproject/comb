@@ -1,6 +1,6 @@
 package scheduler
 
-import "github.com/glxproject/glx/internal/store"
+import "github.com/combproject/comb/internal/store"
 
 // SpreadStrategy maximises distribution across nodes (minimise tasks per node).
 // BinpackStrategy fills nodes to capacity before using the next one.

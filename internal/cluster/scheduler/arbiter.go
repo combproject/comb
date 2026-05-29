@@ -10,7 +10,7 @@ import (
 
 	"go.uber.org/zap"
 
-	"github.com/glxproject/glx/internal/store"
+	"github.com/combproject/comb/internal/store"
 )
 
 const bidTimeout = 150 * time.Millisecond

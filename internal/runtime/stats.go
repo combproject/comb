@@ -13,7 +13,7 @@ import (
 )
 
 func (r *ContainerdRuntime) Stats(ctx context.Context, id string, stream bool) (<-chan *Stats, error) {
-	ctx = namespaces.WithNamespace(ctx, glxNamespace)
+	ctx = namespaces.WithNamespace(ctx, combNamespace)
 
 	ctr, err := r.client.LoadContainer(ctx, id)
 	if err != nil {

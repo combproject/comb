@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/glxproject/glx/pkg/version"
+	"github.com/combproject/comb/pkg/version"
 	"github.com/spf13/cobra"
 )
 
@@ -19,24 +19,24 @@ func rootCmd() *cobra.Command {
 	var host string
 
 	root := &cobra.Command{
-		Use:   "glx",
-		Short: "GLX CLI — cluster and container management",
+		Use:   "comb",
+		Short: "Comb CLI — cluster and container management",
 	}
-	root.PersistentFlags().StringVarP(&host, "host", "H", "unix:///run/glx/glxd.sock", "daemon socket to connect to")
+	root.PersistentFlags().StringVarP(&host, "host", "H", "unix:///run/comb/combd.sock", "daemon socket to connect to")
 
 	// version
 	root.AddCommand(&cobra.Command{
 		Use:   "version",
 		Short: "Print version",
 		Run: func(cmd *cobra.Command, args []string) {
-			fmt.Printf("glx version %s (API %s)\n", version.Version, version.APIVersion)
+			fmt.Printf("comb version %s (API %s)\n", version.Version, version.APIVersion)
 		},
 	})
 
 	// cluster subcommands
 	clusterCmd := &cobra.Command{
 		Use:   "cluster",
-		Short: "Manage the GLX cluster",
+		Short: "Manage the Comb cluster",
 	}
 	clusterCmd.AddCommand(
 		&cobra.Command{

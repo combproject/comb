@@ -8,7 +8,7 @@ import (
 
 	hraft "github.com/hashicorp/raft"
 
-	"github.com/glxproject/glx/internal/store"
+	"github.com/combproject/comb/internal/store"
 )
 
 // CommandType tags each Raft log entry.

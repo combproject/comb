@@ -20,7 +20,7 @@ import (
 )
 
 func (r *ContainerdRuntime) CreateContainer(ctx context.Context, cfg *ContainerConfig) (*ContainerInfo, error) {
-	ctx = namespaces.WithNamespace(ctx, glxNamespace)
+	ctx = namespaces.WithNamespace(ctx, combNamespace)
 
 	img, err := r.client.GetImage(ctx, cfg.Image)
 	if err != nil {
@@ -95,8 +95,8 @@ func (r *ContainerdRuntime) CreateContainer(ctx context.Context, cfg *ContainerC
 		client.WithNewSnapshot(cfg.ID+"-snapshot", img),
 		client.WithNewSpec(specOpts...),
 		client.WithContainerLabels(map[string]string{
-			"glx.name":   cfg.Name,
-			"glx.config": string(labelData),
+			"comb.name":   cfg.Name,
+			"comb.config": string(labelData),
 		}),
 		withContainerLabels(cfg.Labels),
 	)
@@ -319,7 +319,7 @@ func (r *ContainerdRuntime) containerToInfo(ctx context.Context, ctr client.Cont
 
 	info := &ContainerInfo{
 		ID:        ctr.ID(),
-		Name:      "/" + meta.Labels["glx.name"],
+		Name:      "/" + meta.Labels["comb.name"],
 		Image:     meta.Image,
 		CreatedAt: meta.CreatedAt,
 		Labels:    meta.Labels,
@@ -398,7 +398,7 @@ func (r *ContainerdRuntime) RenameContainer(ctx context.Context, id, name string
 		if c.Labels == nil {
 			c.Labels = make(map[string]string)
 		}
-		c.Labels["glx.name"] = name
+		c.Labels["comb.name"] = name
 		return nil
 	})
 }

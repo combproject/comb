@@ -6,10 +6,10 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/glxproject/glx/internal/api"
-	"github.com/glxproject/glx/internal/config"
-	"github.com/glxproject/glx/internal/events"
-	"github.com/glxproject/glx/pkg/version"
+	"github.com/combproject/comb/internal/api"
+	"github.com/combproject/comb/internal/config"
+	"github.com/combproject/comb/internal/events"
+	"github.com/combproject/comb/pkg/version"
 	"go.uber.org/zap"
 )
 
@@ -20,7 +20,7 @@ func newTestServer(t *testing.T) *httptest.Server {
 	t.Helper()
 	cfg := &config.Config{
 		DataDir:    t.TempDir(),
-		SocketPath: "/tmp/glx-test.sock",
+		SocketPath: "/tmp/comb-test.sock",
 	}
 	log := zap.NewNop()
 	bus := events.NewBus()

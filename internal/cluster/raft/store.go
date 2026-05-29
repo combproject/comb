@@ -7,7 +7,7 @@ import (
 
 	hraft "github.com/hashicorp/raft"
 
-	"github.com/glxproject/glx/internal/store"
+	"github.com/combproject/comb/internal/store"
 )
 
 const raftApplyTimeout = 5 * time.Second

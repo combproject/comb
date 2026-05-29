@@ -9,14 +9,14 @@ import (
 
 	"go.uber.org/zap"
 
-	"github.com/glxproject/glx/internal/cluster/gossip"
-	clraft "github.com/glxproject/glx/internal/cluster/raft"
-	"github.com/glxproject/glx/internal/cluster/scheduler"
-	"github.com/glxproject/glx/internal/config"
-	"github.com/glxproject/glx/internal/store"
+	"github.com/combproject/comb/internal/cluster/gossip"
+	clraft "github.com/combproject/comb/internal/cluster/raft"
+	"github.com/combproject/comb/internal/cluster/scheduler"
+	"github.com/combproject/comb/internal/config"
+	"github.com/combproject/comb/internal/store"
 )
 
-// Cluster is the top-level cluster object for a glxd node.
+// Cluster is the top-level cluster object for a combd node.
 type Cluster struct {
 	nodeID string
 	cfg    config.ClusterConfig

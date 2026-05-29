@@ -1,4 +1,4 @@
-// Package build embeds a BuildKit worker inside glxd, sharing the containerd
+// Package build embeds a BuildKit worker inside combd, sharing the containerd
 // content store. This gives docker-build-compatible builds without a separate daemon.
 package build
 
@@ -29,7 +29,7 @@ import (
 	"google.golang.org/grpc/credentials/insecure"
 )
 
-const buildkitSocket = "/run/glx/buildkit.sock"
+const buildkitSocket = "/run/comb/buildkit.sock"
 
 // Builder wraps an embedded BuildKit worker + controller + client.
 type Builder struct {
@@ -40,9 +40,9 @@ type Builder struct {
 }
 
 // New creates and starts the embedded BuildKit worker.
-// dataDir is the base data directory (e.g. /var/lib/glx).
+// dataDir is the base data directory (e.g. /var/lib/comb).
 // containerdSocket is the path to the containerd socket.
-// namespace is the containerd namespace shared with the runtime (e.g. "glx").
+// namespace is the containerd namespace shared with the runtime (e.g. "comb").
 func New(ctx context.Context, dataDir, containerdSocket, namespace string, log *zap.Logger) (*Builder, error) {
 	buildDir := filepath.Join(dataDir, "build")
 	if err := os.MkdirAll(buildDir, 0700); err != nil {
