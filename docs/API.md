@@ -23,7 +23,7 @@ Legenda: ✅ funcional · 🟡 parcial · ⛔ stub/501. Detalhes de cada lacuna 
 | GET/HEAD | `/_ping` | `Ping` | ✅ |
 | GET | `/version` | `Version` | ✅ |
 | GET | `/info` | `Info` | ✅ |
-| GET | `/system/df` | `SystemDF` | ⛔ |
+| GET | `/system/df` | `SystemDF` | ✅ |
 | GET | `/events` | `Events` (SSE) | ✅ |
 
 ## Containers
@@ -158,6 +158,19 @@ Legenda: ✅ funcional · 🟡 parcial · ⛔ stub/501. Detalhes de cada lacuna 
 - **Stream multiplexado** (`pkg/streamio`): stdout e stderr são multiplexados em
   frames sobre uma única conexão (mesmo formato do Docker).
 - **SSE** (`/events`): eventos de ciclo de vida emitidos pelo `events.Bus`.
+
+> **Nota (conformidade):** o middleware de logging (`internal/api/middleware/logging.go`)
+> agora repassa `Flush` e `Hijack` ao `ResponseWriter` subjacente. Sem isso,
+> `/events` (SSE) retornava `500` e `attach`/`exec` interativos falhavam o hijack
+> quando passavam pela cadeia de middleware. O bug foi detectado pela suíte de
+> conformidade — veja a seção abaixo.
+
+## Conformidade
+
+A compatibilidade com a Docker Engine API v1.41 é medida por uma suíte
+automatizada (`test/compat`, gate em `make conformance`) e documentada em
+[COMPATIBILITY.md](COMPATIBILITY.md). Especificação completa em
+`specs/001-docker-api-conformance`.
 
 ## Autenticação
 

@@ -72,7 +72,8 @@ nicho.
   - Arquivos: `internal/api/handlers/images.go` (`CommitContainer`), runtime.
 - **export** de container (`GET /containers/{id}/export`).
 - **search** em registries e **distribution inspect** reais.
-- **system/df** com dados reais (uso de imagens/containers/volumes).
+- ~~**system/df** com dados reais (uso de imagens/containers/volumes).~~ ✅ feito
+  (`internal/api/handlers/system.go` → `computeSystemDF`).
 - **build prune** real.
 - **top** completo (listar processos do container, não só init).
 - **Pronto quando:** `docker exec -it`, `docker commit`, `docker export`,

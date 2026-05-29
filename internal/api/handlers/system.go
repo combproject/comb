@@ -3,9 +3,11 @@ package handlers
 import (
 	"net/http"
 	"os"
+	"path/filepath"
 	"runtime"
 	"time"
 
+	combruntime "github.com/combproject/comb/internal/runtime"
 	"github.com/combproject/comb/pkg/version"
 )
 
@@ -94,13 +96,101 @@ func (h *Handler) Info(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) SystemDF(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, http.StatusOK, map[string]interface{}{
-		"LayersSize": 0,
-		"Images":     []interface{}{},
-		"Containers": []interface{}{},
-		"Volumes":    []interface{}{},
+	var images []*combruntime.ImageInfo
+	var containers []*combruntime.ContainerInfo
+	if h.rt != nil {
+		images, _ = h.rt.ListImages(r.Context(), nil)
+		containers, _ = h.rt.ListContainers(r.Context(), true, nil)
+	}
+
+	vols := make([]*volumeEntry, 0, len(volumeStore))
+	for _, v := range volumeStore {
+		vols = append(vols, v)
+	}
+
+	writeJSON(w, http.StatusOK, computeSystemDF(images, containers, vols))
+}
+
+// computeSystemDF assembles the Docker `GET /system/df` response from runtime
+// and volume data. Kept as a pure function so the aggregation is unit-testable
+// without a live containerd backend.
+func computeSystemDF(images []*combruntime.ImageInfo, containers []*combruntime.ContainerInfo, volumes []*volumeEntry) map[string]interface{} {
+	imgList := make([]map[string]interface{}, 0, len(images))
+	var layersSize int64
+	for _, img := range images {
+		layersSize += img.Size
+		repoTags := img.RepoTags
+		if repoTags == nil {
+			repoTags = []string{"<none>:<none>"}
+		}
+		imgList = append(imgList, map[string]interface{}{
+			"Id":          img.ID,
+			"ParentId":    "",
+			"RepoTags":    repoTags,
+			"RepoDigests": img.RepoDigests,
+			"Created":     img.Created.Unix(),
+			"Size":        img.Size,
+			"SharedSize":  int64(0),
+			"VirtualSize": img.VirtualSize,
+			"Labels":      img.Labels,
+			"Containers":  int64(-1),
+		})
+	}
+
+	ctrList := make([]map[string]interface{}, 0, len(containers))
+	for _, c := range containers {
+		ctrList = append(ctrList, map[string]interface{}{
+			"Id":         c.ID,
+			"Names":      []string{"/" + c.Name},
+			"Image":      c.Image,
+			"ImageID":    c.ImageID,
+			"State":      string(c.State),
+			"Status":     c.Status,
+			"Created":    c.CreatedAt.Unix(),
+			"SizeRw":     int64(0),
+			"SizeRootFs": int64(0),
+		})
+	}
+
+	volList := make([]map[string]interface{}, 0, len(volumes))
+	for _, v := range volumes {
+		volList = append(volList, map[string]interface{}{
+			"Name":       v.Name,
+			"Driver":     v.Driver,
+			"Mountpoint": v.Mountpoint,
+			"Scope":      "local",
+			"UsageData": map[string]interface{}{
+				"Size":     dirSize(v.Mountpoint),
+				"RefCount": int64(-1),
+			},
+		})
+	}
+
+	return map[string]interface{}{
+		"LayersSize": layersSize,
+		"Images":     imgList,
+		"Containers": ctrList,
+		"Volumes":    volList,
 		"BuildCache": []interface{}{},
+	}
+}
+
+// dirSize returns the total size of files under path, or 0 if unavailable.
+func dirSize(path string) int64 {
+	if path == "" {
+		return 0
+	}
+	var total int64
+	_ = filepath.Walk(path, func(_ string, info os.FileInfo, err error) error {
+		if err != nil {
+			return nil
+		}
+		if !info.IsDir() {
+			total += info.Size()
+		}
+		return nil
 	})
+	return total
 }
 
 func uname() string {

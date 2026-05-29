@@ -18,7 +18,7 @@ func Catalogue() []CatalogueEntry {
 		{Area: "system", Operation: "GET /version", Expected: StatusPass},
 		{Area: "system", Operation: "GET /info", Expected: StatusPass},
 		{Area: "system", Operation: "GET /events", Expected: StatusPass},
-		{Area: "system", Operation: "GET /system/df", Expected: StatusFail, Note: "placeholders empty"},
+		{Area: "system", Operation: "GET /system/df", Expected: StatusPass, Note: "aggregates images/containers/volumes (Docker df shape)"},
 
 		// Version negotiation
 		{Area: "version", Operation: "versioned == unversioned", Expected: StatusPass},

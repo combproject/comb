@@ -24,7 +24,6 @@ func TestCompatibilityDocReconciles(t *testing.T) {
 		"commit",
 		"export",
 		"search",
-		"system/df",
 		"port publishing",
 		"restart policy",
 		"network mode",

@@ -5,7 +5,7 @@
     "system.get_version": "pass",
     "system.get_info": "pass",
     "system.get_events": "pass",
-    "system.get_system_df": "fail",
+    "system.get_system_df": "pass",
     "version.versioned_eqeq_unversioned": "pass",
     "version.api-version_header_advertised": "pass",
     "errors.404_not-found_envelope": "pass",

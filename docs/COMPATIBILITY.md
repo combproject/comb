@@ -24,7 +24,7 @@ Legenda: ✅ implementado · 🟡 parcial · ⛔ stub/ausente
 | Stats / cp / inspect | ~90% | Sólido (cgroup v2) |
 | Networking | ~10% | Apenas stub in-memory; sem CNI/bridge |
 | Volumes | ~40% | Cria diretório; estado in-memory; volumes nomeados não montam |
-| Eventos / system | ~70% | `/events` SSE ok; `system/df` vazio |
+| Eventos / system | ~80% | `/events` SSE ok; `system/df` agregando dados reais |
 | Orquestração (Swarm/Hive) | ~35% | Raft + scheduler existem; muitos endpoints stub |
 | Segredos / configs | ~10% | Stubs |
 | Plugins | 0% | Stub vazio |
@@ -108,7 +108,7 @@ Legenda: ✅ implementado · 🟡 parcial · ⛔ stub/ausente
 |---|---|---|
 | `_ping` / `version` / `info` | ✅ | |
 | `events` (SSE) | ✅ | |
-| `system/df` | ⛔ | placeholders vazios |
+| `system/df` | ✅ | agrega imagens/containers/volumes (formato Docker df) |
 | auth / login registry | ⛔ | sem fluxo de credenciais |
 
 ## Orquestração (Swarm ↔ Hive)
@@ -146,7 +146,7 @@ Em ordem de impacto para paridade prática no dia a dia:
 2. **Volumes nomeados montáveis** e persistência de estado de volumes/redes.
 3. **Restart policy** e **network mode** aplicados na criação.
 4. **attach/exec com streaming completo** (incl. WebSocket).
-5. `commit`, `export`, `search`, `system/df`, `build prune`.
+5. `commit`, `export`, `search`, `build prune`.
 6. **Autenticação + TLS** para expor a API com segurança.
 
 ## O que falta para "100% Swarm" (cluster)
@@ -162,13 +162,26 @@ Em ordem de impacto para paridade prática no dia a dia:
 
 ## Como medir conformidade de verdade
 
-As estimativas acima são qualitativas. Para um número confiável recomenda-se:
+A compatibilidade agora é **medida automaticamente** pela suíte de conformidade
+(especificação em `specs/001-docker-api-conformance`):
 
-- Rodar a **suíte de testes de integração do Moby/Docker** apontando
-  `DOCKER_HOST` para o `combd`.
-- Validar com **`docker compose`** em aplicações reais.
+- **Tier 1 (gating):** testes de contrato por endpoint em `test/compat/`,
+  determinísticos, com `make conformance`. Geram um relatório
+  (`.conformance/report.md`) classificando cada comportamento como
+  `pass`/`partial`/`fail`/`env` e um gate de regressão
+  (`test/conformance/baseline.json`).
+- **Tier 2 (nightly):** subconjunto de integração do Moby + smoke de
+  `docker compose` em `test/conformance/` (`make conformance-upstream`).
+
+Recomendações adicionais para validação manual:
+
 - Comparar respostas de endpoint contra a
   [Engine API v1.41 spec](https://docs.docker.com/engine/api/v1.41/) (OpenAPI).
-- Adicionar testes de contrato por endpoint no diretório `test/`.
+- Validar com **`docker compose`** em aplicações reais contra um `combd` ao vivo.
 
-O plano de fechamento dessas lacunas está em [ROADMAP.md](ROADMAP.md).
+> **Correção recente:** o middleware de logging não repassava `Flush`/`Hijack`,
+> o que quebrava `/events` (SSE) e `attach`/`exec` interativos por trás da cadeia
+> de middleware. Corrigido; as marcações ✅ de eventos e 🟡 de attach/exec agora
+> refletem o comportamento real.
+
+O plano de fechamento das lacunas restantes está em [ROADMAP.md](ROADMAP.md).

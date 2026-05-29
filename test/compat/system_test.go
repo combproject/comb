@@ -71,16 +71,13 @@ func TestSystemEndpoints(t *testing.T) {
 		b.Pass("events stream opened with 200")
 	})
 
-	t.Run("system_df_catalogued_fail", func(t *testing.T) {
-		// system/df returns empty placeholders today → catalogued fail.
-		b := harness.Check(rec, "system", "GET /system/df", "FR-008")
+	t.Run("system_df", func(t *testing.T) {
+		// system/df now aggregates real runtime + volume data (Docker df shape).
+		b := harness.Check(rec, "system", "GET /system/df", "FR-001")
 		resp := d.Do(t, http.MethodGet, "/system/df", nil)
 		defer resp.Body.Close()
-		// It must at least return a Docker-shaped (valid JSON) body, never malformed.
-		if resp.StatusCode != http.StatusOK {
-			b.Fail("system/df unexpected status")
-			return
+		if _, ok := b.DecodeJSONObject(resp, "LayersSize", "Images", "Containers", "Volumes", "BuildCache"); !ok {
+			t.Error("system/df missing required Docker df fields")
 		}
-		b.Fail("returns empty placeholders (roadmap Marco 2)")
 	})
 }
