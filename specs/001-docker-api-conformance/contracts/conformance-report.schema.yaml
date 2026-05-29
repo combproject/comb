@@ -1,0 +1,103 @@
+$schema: "https://json-schema.org/draft/2020-12/schema"
+$id: "https://comb.dev/contracts/conformance-report.schema.yaml"
+title: ConformanceReport
+description: |
+  JSON schema for the artifact emitted by the comb conformance harness
+  (test/compat/harness). Produced as report.json; a Markdown rendering
+  (report.md) is derived from the same data. This is the machine-readable
+  evidence backing every compatibility claim (FR-004, FR-007, NFR-002).
+type: object
+required: [apiVersion, mode, generatedAt, areas, totals]
+additionalProperties: false
+properties:
+  apiVersion:
+    type: string
+    description: Docker Engine API version targeted.
+    const: "1.41"
+  mode:
+    type: string
+    description: Fixture mode used for the run.
+    enum: [mock, live]
+  generatedAt:
+    type: string
+    format: date-time
+    description: RFC3339 timestamp (fixed/injected clock in tests for determinism).
+  areas:
+    type: object
+    description: Behavior results grouped by Docker domain area.
+    additionalProperties:
+      type: array
+      items: { $ref: "#/$defs/BehaviorResult" }
+  totals:
+    type: object
+    description: Count of behaviors per observed status.
+    additionalProperties: false
+    properties:
+      pass: { type: integer, minimum: 0 }
+      partial: { type: integer, minimum: 0 }
+      fail: { type: integer, minimum: 0 }
+      env: { type: integer, minimum: 0 }
+    required: [pass, partial, fail, env]
+
+$defs:
+  Status:
+    type: string
+    enum: [pass, partial, fail, env]
+    description: |
+      pass    — behavior matches the Docker contract.
+      partial — partially conformant (documented divergence).
+      fail    — non-conformant / not implemented.
+      env     — environment/setup error (backend unavailable); EXCLUDED from the gate (FR-012).
+
+  BehaviorResult:
+    type: object
+    required: [id, area, operation, maps, expected, observed]
+    additionalProperties: false
+    properties:
+      id:
+        type: string
+        description: Stable unique id, e.g. "containers.create.happy".
+        pattern: "^[a-z0-9]+(\\.[a-z0-9_]+)+$"
+      area:
+        type: string
+        description: Domain area, e.g. "containers", "images", "system".
+      operation:
+        type: string
+        description: Human label, e.g. "POST /containers/create".
+      maps:
+        type: array
+        minItems: 1
+        description: Traceability — FR/NFR and TS ids this behavior verifies.
+        items:
+          type: string
+          pattern: "^(FR-|NFR-|TS-)"
+      expected:
+        $ref: "#/$defs/Status"
+      observed:
+        $ref: "#/$defs/Status"
+      detail:
+        type: string
+        description: Observed-vs-expected explanation / diagnostics.
+
+examples:
+  - apiVersion: "1.41"
+    mode: mock
+    generatedAt: "2026-05-29T12:00:00Z"
+    areas:
+      system:
+        - id: system.ping.happy
+          area: system
+          operation: "GET /_ping"
+          maps: ["FR-001", "TS-US01-001"]
+          expected: pass
+          observed: pass
+          detail: "200 with Api-Version: 1.41"
+      containers:
+        - id: containers.port_publish.effect
+          area: containers
+          operation: "POST /containers/create (PortBindings)"
+          maps: ["FR-009", "TS-EC-003"]
+          expected: fail
+          observed: fail
+          detail: "Port binding accepted but not applied; catalogued fail (roadmap Marco 1)."
+    totals: { pass: 1, partial: 0, fail: 1, env: 0 }

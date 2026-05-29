@@ -1,0 +1,197 @@
+openapi: 3.0.3
+info:
+  title: comb — Docker Engine API Conformance Contract
+  version: "1.41"
+  description: |
+    This contract pins the Docker Engine API v1.41 behaviors that the comb
+    conformance suite asserts. It is NOT a new API — it describes the EXISTING
+    surface (internal/api/router.go) and the wire rules every "compatible"
+    endpoint must satisfy. The Docker Engine API v1.41 OpenAPI spec is the
+    upstream source of truth; this file captures the cross-cutting rules plus
+    the per-area expected conformance status used to seed the baseline.
+
+    Min API version: 1.24. Current: 1.41.
+
+servers:
+  - url: unix:///run/comb/combd.sock
+    description: Local Unix socket (default, unauthenticated — matches Docker)
+  - url: http://localhost/v1.41
+    description: Versioned HTTP path (StripVersionPrefix middleware)
+
+tags:
+  - name: System
+  - name: Containers
+  - name: Images
+  - name: Build
+  - name: Networks
+  - name: Volumes
+  - name: Exec
+  - name: Swarm
+
+paths:
+  /_ping:
+    get:
+      tags: [System]
+      summary: Liveness + version advertisement
+      responses:
+        "200":
+          description: OK; MUST set Api-Version and Docker-Experimental headers
+          headers:
+            Api-Version: { schema: { type: string, example: "1.41" } }
+    head:
+      tags: [System]
+      responses:
+        "200": { description: OK }
+
+  /version:
+    get:
+      tags: [System]
+      summary: Version document
+      responses:
+        "200":
+          description: MUST include Version, ApiVersion, MinAPIVersion, Os, Arch
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/VersionResponse" }
+
+  /containers/create:
+    post:
+      tags: [Containers]
+      summary: Create container
+      description: |
+        Conformance status: PARTIAL. Image, cmd/entrypoint, env, workdir, user,
+        capabilities, privileged, readonly rootfs, binds, resource limits apply.
+        PortBindings, RestartPolicy, NetworkMode, DNS, tmpfs, sysctls, named
+        volumes are accepted but NOT applied → catalogued as FAIL until implemented
+        (FR-009). Such requests MUST NOT report false success silently (FR-008).
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ContainerCreateResponse" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+
+  /containers/{id}/json:
+    get:
+      tags: [Containers]
+      summary: Inspect container
+      parameters: [{ $ref: "#/components/parameters/Id" }]
+      responses:
+        "200":
+          description: Inspect document (decodable by Docker SDK types)
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /containers/{id}/attach/ws:
+    get:
+      tags: [Containers]
+      summary: Attach via WebSocket
+      description: "Conformance status: FAIL (501 not implemented). MUST return a Docker-shaped error, not a malformed body (FR-008)."
+      responses:
+        "501": { $ref: "#/components/responses/NotImplemented" }
+
+  /exec/{id}/start:
+    post:
+      tags: [Exec]
+      summary: Start exec (hijack stream)
+      description: |
+        Conformance status: PARTIAL. On non-detached start the connection MUST
+        upgrade (HTTP/101) and stream stdout/stderr in Docker's multiplexed
+        frame format (8-byte header: stream type + size) — verified for wire
+        compatibility, not only status code (FR-010).
+      responses:
+        "101": { description: Hijacked stream begins }
+        "200": { description: Detached exec completed }
+
+  /events:
+    get:
+      tags: [System]
+      summary: Event stream (SSE)
+      description: "Conformance status: PASS. Lifecycle events MUST match docker events shapes."
+      responses:
+        "200": { description: text/event-stream of Docker event objects }
+
+  /build:
+    post:
+      tags: [Build]
+      summary: Build image (BuildKit)
+      description: "Conformance status: PASS. dockerfile.v0 frontend; streamed build output."
+      responses:
+        "200": { description: Streamed build status }
+
+components:
+  parameters:
+    Id:
+      name: id
+      in: path
+      required: true
+      schema: { type: string }
+
+  schemas:
+    VersionResponse:
+      type: object
+      required: [Version, ApiVersion, MinAPIVersion]
+      properties:
+        Version: { type: string, example: "0.1.0" }
+        ApiVersion: { type: string, example: "1.41" }
+        MinAPIVersion: { type: string, example: "1.24" }
+        Os: { type: string, example: "linux" }
+        Arch: { type: string, example: "amd64" }
+
+    ContainerCreateResponse:
+      type: object
+      required: [Id]
+      properties:
+        Id: { type: string }
+        Warnings:
+          type: array
+          items: { type: string }
+
+    # Docker's canonical error envelope — the ONLY error shape comb returns.
+    ErrorResponse:
+      type: object
+      required: [message]
+      properties:
+        message: { type: string }
+
+  responses:
+    BadRequest:
+      description: Validation error (Docker shape)
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ErrorResponse" }
+    NotFound:
+      description: No such container/image/network/volume
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ErrorResponse" }
+    Conflict:
+      description: Name already in use / state conflict
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ErrorResponse" }
+    NotImplemented:
+      description: Endpoint not yet implemented (catalogued FAIL)
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ErrorResponse" }
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Cross-cutting conformance rules (asserted by every relevant test)
+# ─────────────────────────────────────────────────────────────────────────────
+x-conformance-rules:
+  error-envelope: 'Every error body MUST be {"message": <string>} with the Docker-equivalent HTTP status.'
+  version-negotiation:
+    - "/<op> and /v1.41/<op> MUST be equivalent (StripVersionPrefix)."
+    - "Response MUST advertise Api-Version header == 1.41."
+    - "Requests below MinAPIVersion (1.24) MUST be rejected per Docker rules; above current MUST be clamped/negotiated, never opaque failure."
+  wire-compat: "Success bodies for PASS endpoints MUST decode into the official Docker Go SDK types without error."
+  streaming: "Hijack (HTTP/101) and multiplexed stdout/stderr framing MUST match Docker byte-for-byte for attach/exec; /events MUST be valid SSE."
+  no-false-success: "Accepted-but-unapplied options (ports, restart, network, named volumes) MUST be catalogued FAIL/PARTIAL, never reported as PASS."
+
+x-conformance-status:
+  pass: [_ping, version, info, events, "containers:lifecycle", "containers:inspect/list/stats/cp", "images:pull/push/list/inspect/history/tag/rm/prune/load/save", build]
+  partial: ["containers:logs/attach/exec/top/changes", "networks:list/create/inspect/rm", "volumes:create/list/inspect/rm", "swarm:services/nodes/tasks"]
+  fail: [system/df, "containers:attach/ws", commit, export, "containers:port/restart/network/named-volume", "images:search", distribution-inspect, build/prune, "networks:connect/disconnect", "services:update/logs", secrets, configs, plugins]
