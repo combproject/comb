@@ -6,9 +6,11 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/go-chi/chi/v5"
+	"go.uber.org/zap"
 )
 
 type volumeEntry struct {
@@ -20,7 +22,65 @@ type volumeEntry struct {
 	CreatedAt  time.Time
 }
 
-var volumeStore = map[string]*volumeEntry{}
+var (
+	volumeStore   = map[string]*volumeEntry{}
+	volumesMu     sync.Mutex
+	volumesLoaded bool
+)
+
+// volumeIndexPath is the on-disk index of named volumes (feature 010).
+func volumeIndexPath(dataDir string) string {
+	return filepath.Join(dataDir, "volumes", "index.json")
+}
+
+// restoreVolumes loads the persisted volume index into volumeStore. Best-effort:
+// a missing/corrupt index is ignored. Idempotent across Handler construction.
+func restoreVolumes(dataDir string, log *zap.Logger) {
+	volumesMu.Lock()
+	defer volumesMu.Unlock()
+	if volumesLoaded || dataDir == "" {
+		volumesLoaded = true
+		return
+	}
+	volumesLoaded = true
+	data, err := os.ReadFile(volumeIndexPath(dataDir))
+	if err != nil {
+		return
+	}
+	var saved map[string]*volumeEntry
+	if err := json.Unmarshal(data, &saved); err != nil {
+		if log != nil {
+			log.Warn("parse volume index; ignoring", zap.Error(err))
+		}
+		return
+	}
+	for name, v := range saved {
+		volumeStore[name] = v
+	}
+}
+
+// persistVolumes writes the volume index to disk (atomic). Caller need not hold
+// volumesMu; it locks internally.
+func persistVolumes(dataDir string) {
+	if dataDir == "" {
+		return
+	}
+	volumesMu.Lock()
+	data, err := json.MarshalIndent(volumeStore, "", "  ")
+	volumesMu.Unlock()
+	if err != nil {
+		return
+	}
+	dir := filepath.Join(dataDir, "volumes")
+	if err := os.MkdirAll(dir, 0755); err != nil {
+		return
+	}
+	tmp := volumeIndexPath(dataDir) + ".tmp"
+	if err := os.WriteFile(tmp, data, 0644); err != nil {
+		return
+	}
+	_ = os.Rename(tmp, volumeIndexPath(dataDir))
+}
 
 func (h *Handler) ListVolumes(w http.ResponseWriter, r *http.Request) {
 	var vols []map[string]interface{}
@@ -70,6 +130,7 @@ func (h *Handler) CreateVolume(w http.ResponseWriter, r *http.Request) {
 		CreatedAt:  time.Now(),
 	}
 	volumeStore[name] = vol
+	persistVolumes(h.cfg.DataDir)
 
 	writeJSON(w, http.StatusCreated, volumeToJSON(vol))
 }
@@ -94,6 +155,7 @@ func (h *Handler) RemoveVolume(w http.ResponseWriter, r *http.Request) {
 	// Remove the volume data directory (but not the parent).
 	os.RemoveAll(filepath.Dir(vol.Mountpoint))
 	delete(volumeStore, name)
+	persistVolumes(h.cfg.DataDir)
 	writeNoContent(w)
 }
 
@@ -104,6 +166,7 @@ func (h *Handler) PruneVolumes(w http.ResponseWriter, r *http.Request) {
 		delete(volumeStore, name)
 		deleted = append(deleted, name)
 	}
+	persistVolumes(h.cfg.DataDir)
 	writeJSON(w, http.StatusOK, map[string]interface{}{
 		"VolumesDeleted": deleted,
 		"SpaceReclaimed": 0,
@@ -129,6 +192,7 @@ func (h *Handler) resolveMountSource(source string) (string, string) {
 			CreatedAt:  time.Now(),
 		}
 		volumeStore[source] = vol
+		persistVolumes(h.cfg.DataDir)
 	}
 	return vol.Mountpoint, vol.Name
 }

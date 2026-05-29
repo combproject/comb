@@ -30,8 +30,9 @@ type ContainerdRuntime struct {
 	restartCount map[string]int
 }
 
-// NewContainerdRuntime connects to containerd at socketPath.
-func NewContainerdRuntime(ctx context.Context, socketPath string, log *zap.Logger) (*ContainerdRuntime, error) {
+// NewContainerdRuntime connects to containerd at socketPath. dataDir is where
+// persistent state (e.g. user-defined networks) is stored.
+func NewContainerdRuntime(ctx context.Context, socketPath, dataDir string, log *zap.Logger) (*ContainerdRuntime, error) {
 	c, err := client.New(socketPath,
 		client.WithDefaultNamespace(combNamespace),
 		client.WithTimeout(10*time.Second),
@@ -59,7 +60,11 @@ func NewContainerdRuntime(ctx context.Context, socketPath string, log *zap.Logge
 
 	// Best-effort default bridge setup; networking is disabled (not fatal) if
 	// the host environment does not permit it.
-	if nm, nerr := network.NewManager(log); nerr != nil {
+	netStateDir := ""
+	if dataDir != "" {
+		netStateDir = dataDir + "/network"
+	}
+	if nm, nerr := network.NewManager(log, netStateDir); nerr != nil {
 		log.Warn("network manager init failed; container networking disabled", zap.Error(nerr))
 	} else {
 		if err := nm.Ensure(); err != nil {

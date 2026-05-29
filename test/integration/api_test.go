@@ -1,6 +1,7 @@
 package integration_test
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -9,12 +10,23 @@ import (
 	"github.com/combproject/comb/internal/api"
 	"github.com/combproject/comb/internal/config"
 	"github.com/combproject/comb/internal/events"
+	"github.com/combproject/comb/internal/runtime"
 	"github.com/combproject/comb/pkg/version"
 	"go.uber.org/zap"
 )
 
-// mockRuntime is a no-op runtime for unit testing the API layer.
-type mockRuntime struct{}
+// mockRuntime is a no-op runtime for unit testing the API layer. It embeds the
+// Runtime interface (nil) so it satisfies the type; only the methods exercised
+// by these tests are implemented.
+type mockRuntime struct{ runtime.Runtime }
+
+func (mockRuntime) ListNetworks(context.Context) ([]runtime.NetworkSummary, error) {
+	return []runtime.NetworkSummary{
+		{ID: "bridge", Name: "bridge", Driver: "bridge", Scope: "local"},
+		{ID: "host", Name: "host", Driver: "host", Scope: "local"},
+		{ID: "none", Name: "none", Driver: "null", Scope: "local"},
+	}, nil
+}
 
 func newTestServer(t *testing.T) *httptest.Server {
 	t.Helper()
@@ -24,7 +36,7 @@ func newTestServer(t *testing.T) *httptest.Server {
 	}
 	log := zap.NewNop()
 	bus := events.NewBus()
-	srv := api.NewServer(cfg, nil, bus, log)
+	srv := api.NewServer(cfg, mockRuntime{}, bus, log)
 	return httptest.NewServer(srv.Handler())
 }
 

@@ -17,6 +17,7 @@ import (
 	"fmt"
 	"net"
 	"os"
+	"strings"
 	"sync"
 	"time"
 
@@ -63,6 +64,7 @@ type Endpoint struct {
 	MAC         string
 	Mask        int
 	HostVeth    string
+	Names       []string // canonical name + short id (for embedded DNS)
 	Ports       []PortMap
 	proxies     []*tcpProxy
 }
@@ -80,6 +82,7 @@ type netDef struct {
 	labels   map[string]string
 	created  time.Time
 	used     map[string]bool // allocated IPs in this network
+	dns      *dnsServer      // embedded resolver (user-defined networks only)
 }
 
 // NetworkContainer summarizes a container attached to a network.
@@ -114,15 +117,19 @@ type Manager struct {
 	byName    map[string]string      // name -> id
 	endpoints map[string][]*Endpoint // containerID -> endpoints (one per network)
 	subnetIdx int                    // next user /24 offset
+	stateDir  string                 // persistence dir ("" disables, feature 010)
 	log       *zap.Logger
 }
 
-// NewManager builds a Manager. It does not touch the kernel until Ensure.
-func NewManager(log *zap.Logger) (*Manager, error) {
+// NewManager builds a Manager. stateDir is where user-defined networks are
+// persisted (empty disables persistence). It does not touch the kernel until
+// Ensure.
+func NewManager(log *zap.Logger, stateDir string) (*Manager, error) {
 	return &Manager{
 		nets:      map[string]*netDef{},
 		byName:    map[string]string{},
 		endpoints: map[string][]*Endpoint{},
+		stateDir:  stateDir,
 		log:       log,
 	}, nil
 }
@@ -171,6 +178,9 @@ func (m *Manager) Ensure() error {
 	}
 
 	m.ready = true
+
+	// Restore user-defined networks persisted before a restart (feature 010).
+	m.loadPersistedLocked()
 	return nil
 }
 
@@ -271,6 +281,14 @@ func (m *Manager) CreateNetwork(opts CreateNetworkOptions) (string, error) {
 	}
 	m.nets[id] = nd
 	m.byName[opts.Name] = id
+
+	// Embedded DNS for service discovery on this network (best-effort).
+	if srv, derr := startDNS(m, nd); derr != nil {
+		m.log.Warn("embedded DNS unavailable", zap.String("network", nd.name), zap.Error(derr))
+	} else {
+		nd.dns = srv
+	}
+	m.persistLocked()
 	return id, nil
 }
 
@@ -329,6 +347,9 @@ func (m *Manager) RemoveNetwork(key string) error {
 			}
 		}
 	}
+	if nd.dns != nil {
+		nd.dns.Close()
+	}
 	if nd.bridge != "" {
 		if link, err := netlink.LinkByName(nd.bridge); err == nil {
 			_ = netlink.LinkDel(link)
@@ -341,6 +362,7 @@ func (m *Manager) RemoveNetwork(key string) error {
 	}
 	delete(m.nets, nd.id)
 	delete(m.byName, nd.name)
+	m.persistLocked()
 	return nil
 }
 
@@ -417,10 +439,54 @@ func (m *Manager) infoLocked(nd *netDef) NetworkInfo {
 	return info
 }
 
+// Gateway returns the gateway IP of a network (by id or name), or "" if the
+// network is unknown or has no bridge.
+func (m *Manager) Gateway(netKey string) (string, bool) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if netKey == "" || netKey == "default" {
+		netKey = defaultNetworkID
+	}
+	nd := m.resolve(netKey)
+	if nd == nil || nd.gateway == nil {
+		return "", false
+	}
+	return nd.gateway.String(), true
+}
+
+// IsUserDefined reports whether netKey names a user-created bridge network
+// (i.e. not the default bridge, host, or none).
+func (m *Manager) IsUserDefined(netKey string) bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	nd := m.resolve(netKey)
+	return nd != nil && nd.bridge != "" && nd.id != defaultNetworkID
+}
+
+// lookup resolves a name to an IP among the endpoints attached to netID.
+func (m *Manager) lookup(netID, name string) (net.IP, bool) {
+	name = strings.ToLower(strings.TrimSuffix(name, "."))
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for _, eps := range m.endpoints {
+		for _, ep := range eps {
+			if ep.NetworkID != netID {
+				continue
+			}
+			for _, n := range ep.Names {
+				if n == name {
+					return ep.IP, true
+				}
+			}
+		}
+	}
+	return nil, false
+}
+
 // Attach connects a container to the named network (or the default bridge when
 // netKey is empty/"default"/"bridge"), allocating an interface name based on the
 // number of existing attachments.
-func (m *Manager) Attach(containerID, netKey string, pid int, requestedIP string) (*Endpoint, error) {
+func (m *Manager) Attach(containerID, netKey string, pid int, requestedIP string, names []string) (*Endpoint, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if !m.ready {
@@ -442,8 +508,24 @@ func (m *Manager) Attach(containerID, netKey string, pid int, requestedIP string
 	if err != nil {
 		return nil, err
 	}
+	ep.Names = sanitizeNames(names)
 	m.endpoints[containerID] = append(m.endpoints[containerID], ep)
 	return ep, nil
+}
+
+// sanitizeNames lowercases, trims, and de-duplicates DNS names.
+func sanitizeNames(names []string) []string {
+	seen := map[string]bool{}
+	out := make([]string, 0, len(names))
+	for _, n := range names {
+		n = strings.ToLower(strings.TrimSpace(strings.TrimPrefix(n, "/")))
+		if n == "" || seen[n] {
+			continue
+		}
+		seen[n] = true
+		out = append(out, n)
+	}
+	return out
 }
 
 func (m *Manager) attachLocked(nd *netDef, containerID, ifName string, pid int, requestedIP string) (*Endpoint, error) {

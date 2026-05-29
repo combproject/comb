@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"syscall"
@@ -87,6 +89,11 @@ func (r *ContainerdRuntime) CreateContainer(ctx context.Context, cfg *ContainerC
 			m.Options = append(m.Options, "rw")
 		}
 		mounts = append(mounts, m)
+	}
+	// Embedded DNS (feature 009): for user-defined networks, point the container
+	// at the network gateway's resolver via a generated /etc/resolv.conf.
+	if rc := r.resolvConfMount(cfg); rc != nil {
+		mounts = append(mounts, *rc)
 	}
 	if len(mounts) > 0 {
 		specOpts = append(specOpts, oci.WithMounts(mounts))
@@ -351,7 +358,7 @@ func (r *ContainerdRuntime) setupNetworking(ctx context.Context, ctr client.Cont
 		}
 	}
 
-	ep, err := r.net.Attach(id, netKey, pid, requested)
+	ep, err := r.net.Attach(id, netKey, pid, requested, dnsNames(cfg.Name, id))
 	if err != nil {
 		r.log.Warn("network attach failed", zap.String("id", id), zap.Error(err))
 		return
@@ -368,6 +375,56 @@ func (r *ContainerdRuntime) setupNetworking(ctx context.Context, ctr client.Cont
 		}
 	}
 	r.log.Info("container networked", zap.String("id", id), zap.String("ip", ep.IP.String()))
+}
+
+// resolvConfDir is where per-container generated resolv.conf files live.
+const resolvConfDir = "/run/comb/dns"
+
+// resolvConfMount generates an /etc/resolv.conf pointing at the embedded
+// resolver when the container joins a user-defined network, returning the OCI
+// bind mount (or nil when not applicable, e.g. default bridge / host / none).
+func (r *ContainerdRuntime) resolvConfMount(cfg *ContainerConfig) *specs.Mount {
+	if r.net == nil || !r.net.Ready() {
+		return nil
+	}
+	netKey := strings.ToLower(cfg.NetworkMode)
+	if !r.net.IsUserDefined(netKey) {
+		return nil
+	}
+	gw, ok := r.net.Gateway(netKey)
+	if !ok {
+		return nil
+	}
+	dir := filepath.Join(resolvConfDir, cfg.ID)
+	if err := os.MkdirAll(dir, 0755); err != nil {
+		r.log.Warn("resolv.conf dir", zap.String("id", cfg.ID), zap.Error(err))
+		return nil
+	}
+	path := filepath.Join(dir, "resolv.conf")
+	content := fmt.Sprintf("nameserver %s\noptions ndots:0\n", gw)
+	if err := os.WriteFile(path, []byte(content), 0644); err != nil {
+		r.log.Warn("write resolv.conf", zap.String("id", cfg.ID), zap.Error(err))
+		return nil
+	}
+	return &specs.Mount{
+		Source:      path,
+		Destination: "/etc/resolv.conf",
+		Type:        "bind",
+		Options:     []string{"rbind", "ro"},
+	}
+}
+
+// dnsNames builds the DNS names a container answers to on a network: its
+// canonical name (without the leading slash) plus its 12-char short id.
+func dnsNames(name, id string) []string {
+	names := []string{}
+	if name != "" {
+		names = append(names, strings.TrimPrefix(name, "/"))
+	}
+	if len(id) >= 12 {
+		names = append(names, id[:12])
+	}
+	return names
 }
 
 // loadConfig reads the stored creation config from the comb.config label.
@@ -500,6 +557,7 @@ func (r *ContainerdRuntime) RemoveContainer(ctx context.Context, id string, forc
 	if r.net != nil {
 		r.net.Detach(id)
 	}
+	_ = os.RemoveAll(filepath.Join(resolvConfDir, id))
 
 	return ctr.Delete(ctx, client.WithSnapshotCleanup)
 }

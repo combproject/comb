@@ -69,7 +69,11 @@ func (r *ContainerdRuntime) ConnectNetwork(ctx context.Context, netKey, containe
 	if err != nil {
 		return fmt.Errorf("container %s is not running (connect requires a running container): %w", containerID, err)
 	}
-	_, err = r.net.Attach(containerID, netKey, int(task.Pid()), ipv4)
+	name := containerID
+	if cfg := r.loadConfig(rctx, ctr); cfg != nil && cfg.Name != "" {
+		name = cfg.Name
+	}
+	_, err = r.net.Attach(containerID, netKey, int(task.Pid()), ipv4, dnsNames(name, containerID))
 	return err
 }
 

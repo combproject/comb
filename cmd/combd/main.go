@@ -79,7 +79,7 @@ func runDaemon(cfgFile, logLevel string) error {
 	ctx, cancel := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer cancel()
 
-	rt, err := runtime.NewContainerdRuntime(ctx, cfg.ContainerdSocket, log)
+	rt, err := runtime.NewContainerdRuntime(ctx, cfg.ContainerdSocket, cfg.DataDir, log)
 	if err != nil {
 		return fmt.Errorf("init runtime: %w", err)
 	}

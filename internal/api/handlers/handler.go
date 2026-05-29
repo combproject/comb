@@ -23,6 +23,8 @@ type Handler struct {
 }
 
 func New(cfg *config.Config, rt runtime.Runtime, bus *events.Bus, log *zap.Logger) *Handler {
+	// Restore persisted named volumes (feature 010).
+	restoreVolumes(cfg.DataDir, log)
 	return &Handler{cfg: cfg, rt: rt, bus: bus, log: log}
 }
 

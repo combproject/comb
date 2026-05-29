@@ -24,6 +24,7 @@
     "networks.get_networks": "pass",
     "networks.post_networks_create": "pass",
     "networks.post_networks_id_connect": "pass",
+    "networks.embedded_dns_discovery": "pass",
     "exec.post_exec_id_start_hijack_framing": "env",
     "images.get_images_json": "pass",
     "images.post_images_create_pull": "pass",

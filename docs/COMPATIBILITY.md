@@ -6,9 +6,9 @@ Este documento responde à pergunta: **quão perto o Comb está de ser uma vers�
 Resumo executivo: o Comb já cobre o **núcleo do Docker Engine de nó único**
 (containers, imagens, build, exec, logs, stats, cp) com fidelidade boa, porque
 delega ao containerd e ao BuildKit. Networking (bridge + port publishing +
-redes definidas pelo usuário) já funciona (features 006/008); as maiores
-lacunas restantes estão em **persistência de volumes/redes**, **DNS embutido**
-e na **orquestração** (Hive/Swarm), que ainda é parcial.
+redes definidas pelo usuário + DNS embutido) já funciona (features 006/008/009)
+e redes/volumes agora **persistem entre reinícios** (feature 010); a
+**orquestração** (Hive/Swarm) ainda é parcial.
 
 Legenda: ✅ implementado · 🟡 parcial · ⛔ stub/ausente
 
@@ -23,8 +23,8 @@ Legenda: ✅ implementado · 🟡 parcial · ⛔ stub/ausente
 | Build | ~90% | BuildKit embarcado; falta `build prune` real |
 | Exec / attach / logs | ~70% | Sem attach WebSocket; attach por hijack limitado |
 | Stats / cp / inspect | ~90% | Sólido (cgroup v2) |
-| Networking | ~85% | Bridge real + port publishing (feature 006) + redes definidas pelo usuário (feature 008); falta DNS embutido e persistência |
-| Volumes | ~65% | Cria diretório; estado in-memory; volumes nomeados montam e persistem |
+| Networking | ~90% | Bridge + port publishing (006) + redes definidas pelo usuário (008) + DNS embutido (009); persistido no restart (010) |
+| Volumes | ~80% | Volumes nomeados montam, persistem dados e sobrevivem ao restart (features 002/010) |
 | Eventos / system | ~80% | `/events` SSE ok; `system/df` agregando dados reais |
 | Orquestração (Swarm/Hive) | ~35% | Raft + scheduler existem; muitos endpoints stub |
 | Segredos / configs | ~10% | Stubs |
@@ -89,10 +89,11 @@ Legenda: ✅ implementado · 🟡 parcial · ⛔ stub/ausente
 
 | Recurso | Status | Detalhe |
 |---|---|---|
-| list / create / inspect / remove | ✅ | bridges reais via netlink (feature 008); **in-memory** (perde estado no restart) |
+| list / create / inspect / remove | ✅ | bridges reais via netlink (feature 008); **persistido** em `DataDir/network/networks.json` (feature 010) |
 | redes default (bridge/host/none) | ✅ | bridge `comb0` real; `host`/`none` aplicados (feature 006) |
 | redes definidas pelo usuário (`docker network create`) | ✅ | bridge `br-<id>` + `/24` de `172.19.0.0/16`; `--network <nome>` (feature 008) |
 | connect / disconnect | ✅ | attach/detach de container em execução (`ethN`) (feature 008) |
+| DNS embutido (descoberta por nome) | ✅ | resolver em `<gateway>:53` resolve nomes de containers da rede + forward upstream (feature 009) |
 | bridge real + IPAM | ✅ | bridge `comb0` (172.18.0.0/16) hand-rolled via netlink (feature 006) |
 | port publishing (`-p`) | ✅ | DNAT via iptables (feature 006) |
 | overlay (multi-host) | ⛔ | ausente |
@@ -145,11 +146,12 @@ Legenda: ✅ implementado · 🟡 parcial · ⛔ stub/ausente
 Em ordem de impacto para paridade prática no dia a dia:
 
 1. ~~**Networking de container real** (bridge + IPAM + port publishing)~~ ✅
-   (feature 006) e ~~**redes definidas pelo usuário**~~ ✅ (feature 008:
-   `docker network create` com bridge real + connect/disconnect). Falta **DNS
-   embutido** (resolução por nome de container).
-2. ~~**Volumes nomeados montáveis**~~ ✅ (feature 002); falta persistência do
-   *estado* de volumes/redes entre reinícios do daemon.
+   (feature 006), ~~**redes definidas pelo usuário**~~ ✅ (feature 008) e
+   ~~**DNS embutido**~~ ✅ (feature 009: resolução por nome de container nas
+   redes definidas pelo usuário).
+2. ~~**Volumes nomeados montáveis**~~ ✅ (feature 002) e ~~**persistência de
+   redes/volumes entre reinícios**~~ ✅ (feature 010: store JSON em `DataDir`,
+   recarregado no boot).
 3. ~~**Restart policy** aplicada na criação.~~ ✅ (feature 007); falta
    persistência do estado de restart entre reinícios do daemon.
 4. **attach/exec com streaming completo** (incl. WebSocket).

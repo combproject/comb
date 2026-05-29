@@ -17,9 +17,9 @@ nicho.
 - ✅ **Fase 2 — Build:** BuildKit embarcado. **Concluída.**
 - 🟡 **Fase 3 — Cluster Hive:** Raft + gossip + scheduler existem; endpoints e
   CLI parciais. **Em andamento.**
-- 🟡 **Fase 1 — Networking/Volumes:** volumes nomeados (feature 002), bridge +
-  port publishing (feature 006) e redes definidas pelo usuário (feature 008)
-  prontos; falta DNS embutido e persistência de estado.
+- ✅ **Fase 1 — Networking/Volumes:** volumes nomeados (002), bridge + port
+  publishing (006), redes definidas pelo usuário (008), DNS embutido (009) e
+  persistência de redes/volumes entre reinícios (010).
 
 > Observação: a numeração das "fases" no código (Fase 1 = networks, Fase 2 =
 > build, etc.) é histórica. O roadmap abaixo reorganiza por prioridade de
@@ -43,14 +43,15 @@ nicho.
   bridge real, `NetworkMode=<nome>`, connect/disconnect).~~ ✅ feito (feature 008):
   bridges `br-<id>` com `/24` de `172.19.0.0/16`, `--network <nome>`,
   connect/disconnect de containers em execução.
-- **Falta:** DNS embutido (resolução por nome de container).
+- ~~**DNS embutido** (resolução por nome de container).~~ ✅ feito (feature 009):
+  resolver em `<gateway>:53` por rede, forward upstream para nomes externos.
 
-### 1.2 Persistência de redes e volumes
-- Substituir os mapas in-memory (`networks`, `volumeStore`) por um store
-  persistente (BoltDB local ou arquivos JSON em `DataDir`).
-- Arquivos: `internal/api/handlers/networks.go`, `volumes.go`, novo
-  `internal/store/local` (ou reaproveitar BoltDB).
-- **Pronto quando:** redes/volumes sobrevivem a restart do `combd`.
+### 1.2 Persistência de redes e volumes — ✅ feito (feature 010)
+- ~~Substituir os mapas in-memory por um store persistente (arquivos JSON em
+  `DataDir`).~~ ✅ redes em `DataDir/network/networks.json` (recarregadas e
+  bridges/DNS reerguidos no boot); volumes em `DataDir/volumes/index.json`.
+- Arquivos: `internal/network/persist.go`, `internal/api/handlers/volumes.go`.
+- **Pronto quando:** ~~redes/volumes sobrevivem a restart do `combd`~~ ✅.
 
 ### 1.3 Volumes nomeados montáveis
 - Mapear `Mounts`/volumes nomeados para mounts OCI em `CreateContainer`

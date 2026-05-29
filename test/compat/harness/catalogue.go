@@ -61,6 +61,7 @@ func Catalogue() []CatalogueEntry {
 		{Area: "networks", Operation: "GET /networks", Expected: StatusPass, Note: "real bridges (feature 008)"},
 		{Area: "networks", Operation: "POST /networks/create", Expected: StatusPass, Note: "user-defined bridge (feature 008); live mode"},
 		{Area: "networks", Operation: "POST /networks/{id}/connect", Expected: StatusPass, Note: "attach running container (feature 008); live mode"},
+		{Area: "networks", Operation: "embedded DNS discovery", Expected: StatusPass, Note: "container name resolution on user nets (feature 009); live mode"},
 
 		// Volumes
 		{Area: "volumes", Operation: "GET /volumes", Expected: StatusPartial, Note: "in-memory"},
