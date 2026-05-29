@@ -355,7 +355,51 @@ func (r *ContainerdRuntime) containerToInfo(ctx context.Context, ctr client.Cont
 		}
 	}
 
+	// Surface applied mounts (and config) from the stored creation config so
+	// inspect reflects named volumes / binds (feature 002).
+	if cfgJSON, ok := meta.Labels["comb.config"]; ok {
+		var cc ContainerConfig
+		if json.Unmarshal([]byte(cfgJSON), &cc) == nil {
+			info.Config = &cc
+			for _, b := range cc.Binds {
+				parts := strings.SplitN(b, ":", 3)
+				if len(parts) < 2 {
+					continue
+				}
+				mi := MountInfo{Source: parts[0], Destination: parts[1], RW: true, Mode: "rw", Type: "bind"}
+				if len(parts) == 3 && strings.Contains(parts[2], "ro") {
+					mi.RW = false
+					mi.Mode = "ro"
+				}
+				if name, isVol := volumeNameFromPath(parts[0]); isVol {
+					mi.Type = "volume"
+					mi.Name = name
+				}
+				info.Mounts = append(info.Mounts, mi)
+			}
+		}
+	}
+
 	return info, nil
+}
+
+// volumeNameFromPath extracts the volume name from a resolved named-volume host
+// path of the form ".../volumes/<name>/_data". Returns ("", false) for binds.
+func volumeNameFromPath(p string) (string, bool) {
+	const suffix = "/_data"
+	if !strings.HasSuffix(p, suffix) {
+		return "", false
+	}
+	trimmed := strings.TrimSuffix(p, suffix)
+	idx := strings.LastIndex(trimmed, "/volumes/")
+	if idx < 0 {
+		return "", false
+	}
+	name := trimmed[idx+len("/volumes/"):]
+	if name == "" || strings.Contains(name, "/") {
+		return "", false
+	}
+	return name, true
 }
 
 func (r *ContainerdRuntime) WaitContainer(ctx context.Context, id, condition string) (<-chan WaitResult, error) {

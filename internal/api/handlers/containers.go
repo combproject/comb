@@ -49,6 +49,7 @@ func (h *Handler) CreateContainer(w http.ResponseWriter, r *http.Request) {
 		Labels       map[string]string   `json:"Labels"`
 		HostConfig   struct {
 			Binds         []string                     `json:"Binds"`
+			Mounts        []mountJSON                  `json:"Mounts"`
 			PortBindings  map[string][]portBindingJSON `json:"PortBindings"`
 			NetworkMode   string                       `json:"NetworkMode"`
 			RestartPolicy struct {
@@ -106,7 +107,7 @@ func (h *Handler) CreateContainer(w http.ResponseWriter, r *http.Request) {
 		Labels:       body.Labels,
 		ExposedPorts: body.ExposedPorts,
 
-		Binds:          body.HostConfig.Binds,
+		Binds:          h.resolveBinds(body.HostConfig.Binds, body.HostConfig.Mounts),
 		NetworkMode:    body.HostConfig.NetworkMode,
 		Privileged:     body.HostConfig.Privileged,
 		ReadonlyRootfs: body.HostConfig.ReadonlyRootfs,
@@ -194,6 +195,54 @@ func (h *Handler) CreateContainer(w http.ResponseWriter, r *http.Request) {
 type portBindingJSON struct {
 	HostIP   string `json:"HostIp"`
 	HostPort string `json:"HostPort"`
+}
+
+type mountJSON struct {
+	Type     string `json:"Type"`
+	Source   string `json:"Source"`
+	Target   string `json:"Target"`
+	ReadOnly bool   `json:"ReadOnly"`
+}
+
+// resolveBinds turns Binds and Mounts into runtime bind entries ("src:dst[:ro]"),
+// resolving named-volume sources to their host data directory (auto-creating the
+// volume when needed). Bind mounts (absolute source paths) pass through.
+func (h *Handler) resolveBinds(binds []string, mounts []mountJSON) []string {
+	var out []string
+	for _, b := range binds {
+		parts := strings.SplitN(b, ":", 3)
+		if len(parts) < 2 {
+			out = append(out, b)
+			continue
+		}
+		if src, _ := h.resolveMountSource(parts[0]); src != "" {
+			parts[0] = src
+		}
+		out = append(out, strings.Join(parts, ":"))
+	}
+	for _, m := range mounts {
+		if m.Target == "" {
+			continue
+		}
+		var src string
+		switch m.Type {
+		case "volume", "":
+			src, _ = h.resolveMountSource(m.Source)
+		case "bind":
+			src = m.Source
+		default:
+			continue // tmpfs and other types handled elsewhere
+		}
+		if src == "" {
+			continue
+		}
+		entry := src + ":" + m.Target
+		if m.ReadOnly {
+			entry += ":ro"
+		}
+		out = append(out, entry)
+	}
+	return out
 }
 
 func (h *Handler) InspectContainer(w http.ResponseWriter, r *http.Request) {
@@ -655,7 +704,7 @@ func containerDetail(c *runtime.ContainerInfo) map[string]interface{} {
 		"ExecIDs":         nil,
 		"HostConfig":      map[string]interface{}{},
 		"GraphDriver":     map[string]interface{}{"Name": "overlay2"},
-		"Mounts":          []interface{}{},
+		"Mounts":          mountsJSON(c.Mounts),
 		"Config": map[string]interface{}{
 			"Hostname":     "",
 			"Domainname":   "",
@@ -697,6 +746,23 @@ func containerDetail(c *runtime.ContainerInfo) map[string]interface{} {
 			"Ports":                  map[string]interface{}{},
 		},
 	}
+}
+
+func mountsJSON(mounts []runtime.MountInfo) []map[string]interface{} {
+	out := make([]map[string]interface{}, 0, len(mounts))
+	for _, m := range mounts {
+		out = append(out, map[string]interface{}{
+			"Type":        m.Type,
+			"Name":        m.Name,
+			"Source":      m.Source,
+			"Destination": m.Destination,
+			"Driver":      "local",
+			"Mode":        m.Mode,
+			"RW":          m.RW,
+			"Propagation": "",
+		})
+	}
+	return out
 }
 
 func statsToDocker(s *runtime.Stats) map[string]interface{} {

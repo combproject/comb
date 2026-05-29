@@ -18,7 +18,7 @@
     "containers.portbindings_applied": "fail",
     "containers.restartpolicy_applied": "fail",
     "containers.networkmode_applied": "fail",
-    "containers.named_volume_mount_applied": "fail",
+    "containers.named_volume_mount_applied": "pass",
     "exec.post_exec_id_start_hijack_framing": "env",
     "images.get_images_json": "pass",
     "images.post_images_create_pull": "pass",

@@ -39,7 +39,7 @@ func Catalogue() []CatalogueEntry {
 		{Area: "containers", Operation: "PortBindings applied", Expected: StatusFail, Note: "parsed, not applied"},
 		{Area: "containers", Operation: "RestartPolicy applied", Expected: StatusFail, Note: "parsed, not applied"},
 		{Area: "containers", Operation: "NetworkMode applied", Expected: StatusFail, Note: "parsed, not applied"},
-		{Area: "containers", Operation: "named volume mount applied", Expected: StatusFail, Note: "only binds work"},
+		{Area: "containers", Operation: "named volume mount applied", Expected: StatusPass, Note: "named volumes resolved + mounted (feature 002); live mode"},
 
 		// Exec / attach
 		{Area: "exec", Operation: "POST /exec/{id}/start hijack framing", Expected: StatusPartial, Note: "no attach/ws"},

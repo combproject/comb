@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -107,6 +108,29 @@ func (h *Handler) PruneVolumes(w http.ResponseWriter, r *http.Request) {
 		"VolumesDeleted": deleted,
 		"SpaceReclaimed": 0,
 	})
+}
+
+// resolveMountSource maps a bind/mount source to a host path. An absolute path
+// is returned unchanged (a bind mount); any other token is treated as a named
+// volume and auto-created if it does not exist yet (Docker parity). Returns the
+// resolved host path and the volume name ("" for binds).
+func (h *Handler) resolveMountSource(source string) (string, string) {
+	if source == "" || strings.HasPrefix(source, "/") {
+		return source, ""
+	}
+	vol, ok := volumeStore[source]
+	if !ok {
+		mountpoint := filepath.Join(h.cfg.DataDir, "volumes", source, "_data")
+		_ = os.MkdirAll(mountpoint, 0755)
+		vol = &volumeEntry{
+			Name:       source,
+			Driver:     "local",
+			Mountpoint: mountpoint,
+			CreatedAt:  time.Now(),
+		}
+		volumeStore[source] = vol
+	}
+	return vol.Mountpoint, vol.Name
 }
 
 func volumeToJSON(v *volumeEntry) map[string]interface{} {

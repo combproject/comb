@@ -42,14 +42,6 @@ func TestRuntimeOptionsFailLoudly(t *testing.T) {
 			},
 			note: "network mode parsed but not applied (roadmap Marco 1)",
 		},
-		{
-			operation: "named volume mount applied",
-			body: map[string]any{
-				"Image":      "busybox",
-				"HostConfig": map[string]any{"Mounts": []map[string]any{{"Type": "volume", "Source": "data", "Target": "/data"}}},
-			},
-			note: "named volume mounts not applied; only binds work (roadmap Marco 1)",
-		},
 	}
 
 	for _, tc := range cases {

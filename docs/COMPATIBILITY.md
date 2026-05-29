@@ -23,7 +23,7 @@ Legenda: ✅ implementado · 🟡 parcial · ⛔ stub/ausente
 | Exec / attach / logs | ~70% | Sem attach WebSocket; attach por hijack limitado |
 | Stats / cp / inspect | ~90% | Sólido (cgroup v2) |
 | Networking | ~10% | Apenas stub in-memory; sem CNI/bridge |
-| Volumes | ~40% | Cria diretório; estado in-memory; volumes nomeados não montam |
+| Volumes | ~65% | Cria diretório; estado in-memory; volumes nomeados montam e persistem |
 | Eventos / system | ~80% | `/events` SSE ok; `system/df` agregando dados reais |
 | Orquestração (Swarm/Hive) | ~35% | Raft + scheduler existem; muitos endpoints stub |
 | Segredos / configs | ~10% | Stubs |
@@ -59,7 +59,7 @@ Legenda: ✅ implementado · 🟡 parcial · ⛔ stub/ausente
 | **restart policy (`--restart`)** | ⛔ | parseado, **não aplicado** |
 | **network mode (`--network`)** | ⛔ | parseado, **não aplicado** |
 | DNS / extra hosts / tmpfs / sysctls | ⛔ | parseados, **não aplicados** |
-| volumes nomeados (`-v name:/path`) | ⛔ | só bind mounts (`Binds`) funcionam |
+| volumes nomeados (`-v name:/path`) | ✅ | resolvidos e montados; auto-criados (feature 002) |
 | bind mounts (`-v /host:/ctr`) | ✅ | |
 | limites de recurso (`--memory`, `--cpus`) | ✅ | via OCI/cgroup v2 |
 | capabilities / privileged / readonly rootfs | ✅ | |
@@ -99,7 +99,7 @@ Legenda: ✅ implementado · 🟡 parcial · ⛔ stub/ausente
 | Recurso | Status | Detalhe |
 |---|---|---|
 | create / list / inspect / remove | 🟡 | cria diretório em `{DataDir}/volumes/`; estado in-memory |
-| montar volume nomeado em container | ⛔ | `CreateContainer` só trata `Binds` |
+| montar volume nomeado em container | ✅ | `Binds` e `Mounts` (type volume) resolvidos para `_data` |
 | volume drivers / plugins | ⛔ | ausente |
 
 ## Sistema & eventos
@@ -143,7 +143,8 @@ Em ordem de impacto para paridade prática no dia a dia:
 
 1. **Networking de container real** (bridge + IPAM + port publishing). Hoje é o
    maior bloqueador: `docker run -p` não expõe portas.
-2. **Volumes nomeados montáveis** e persistência de estado de volumes/redes.
+2. ~~**Volumes nomeados montáveis**~~ ✅ (feature 002); falta persistência do
+   *estado* de volumes/redes entre reinícios do daemon.
 3. **Restart policy** e **network mode** aplicados na criação.
 4. **attach/exec com streaming completo** (incl. WebSocket).
 5. `commit`, `export`, `search`, `build prune`.
