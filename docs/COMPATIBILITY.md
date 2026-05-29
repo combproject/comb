@@ -60,6 +60,7 @@ Legenda: ✅ implementado · 🟡 parcial · ⛔ stub/ausente
 | **network mode (`--network`)** | ⛔ | parseado, **não aplicado** |
 | DNS / extra hosts / tmpfs / sysctls | ⛔ | parseados, **não aplicados** |
 | volumes nomeados (`-v name:/path`) | ✅ | resolvidos e montados; auto-criados (feature 002) |
+| `docker run <short-ref>` | ✅ | ref curta resolvida para `docker.io/library/...:tag` (feature 003) |
 | bind mounts (`-v /host:/ctr`) | ✅ | |
 | limites de recurso (`--memory`, `--cpus`) | ✅ | via OCI/cgroup v2 |
 | capabilities / privileged / readonly rootfs | ✅ | |

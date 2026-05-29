@@ -13,6 +13,7 @@
     "containers.get_containers_json": "pass",
     "containers.get_containers_id_json_not_found": "pass",
     "containers.lifecycle_create_start_stop_rm": "env",
+    "containers.create_by_short_image_ref": "pass",
     "containers.get_containers_id_export": "fail",
     "containers.get_containers_id_attach_ws": "fail",
     "containers.portbindings_applied": "fail",

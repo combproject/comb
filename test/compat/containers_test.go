@@ -48,6 +48,25 @@ func TestContainerConformance(t *testing.T) {
 		b.Pass("live create returned 201")
 	})
 
+	t.Run("create_short_image_ref", func(t *testing.T) {
+		b := harness.Check(rec, "containers", "create by short image ref", "FR-001")
+		if !d.IsLive() {
+			b.Env("requires a live daemon (containerd)")
+			return
+		}
+		// "busybox" must resolve to docker.io/library/busybox:latest (Docker parity).
+		create := d.Do(t, http.MethodPost, "/containers/create?name=comb-shortref-smoke",
+			map[string]any{"Image": "busybox", "Cmd": []string{"true"}})
+		create.Body.Close()
+		if create.StatusCode != http.StatusCreated {
+			b.Fail("create by short ref returned " + http.StatusText(create.StatusCode))
+			t.Errorf("create status = %d, want 201", create.StatusCode)
+			return
+		}
+		d.Do(t, http.MethodDelete, "/containers/comb-shortref-smoke?force=1", nil).Body.Close()
+		b.Pass("short image ref resolved (busybox -> docker.io/library/busybox:latest)")
+	})
+
 	t.Run("export_catalogued_fail", func(t *testing.T) {
 		b := harness.Check(rec, "containers", "GET /containers/{id}/export", "FR-008")
 		resp := d.Do(t, http.MethodGet, "/containers/anything/export", nil)

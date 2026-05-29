@@ -15,6 +15,7 @@ import (
 	"github.com/containerd/containerd/v2/pkg/cio"
 	"github.com/containerd/containerd/v2/pkg/namespaces"
 	"github.com/containerd/containerd/v2/pkg/oci"
+	"github.com/distribution/reference"
 	"github.com/opencontainers/runtime-spec/specs-go"
 	"go.uber.org/zap"
 )
@@ -22,7 +23,7 @@ import (
 func (r *ContainerdRuntime) CreateContainer(ctx context.Context, cfg *ContainerConfig) (*ContainerInfo, error) {
 	ctx = namespaces.WithNamespace(ctx, combNamespace)
 
-	img, err := r.client.GetImage(ctx, cfg.Image)
+	img, err := r.resolveImage(ctx, cfg.Image)
 	if err != nil {
 		return nil, fmt.Errorf("image %s not found (pull it first): %w", cfg.Image, err)
 	}
@@ -106,6 +107,20 @@ func (r *ContainerdRuntime) CreateContainer(ctx context.Context, cfg *ContainerC
 	_ = ctr
 
 	return r.InspectContainer(ctx, cfg.ID)
+}
+
+// resolveImage looks up an image by the exact ref first (handles full refs,
+// stored names and IDs), then falls back to the normalized Docker ref so short
+// names like "busybox" or "busybox:1.36" resolve to docker.io/library/...:tag.
+func (r *ContainerdRuntime) resolveImage(ctx context.Context, ref string) (client.Image, error) {
+	if img, err := r.client.GetImage(ctx, ref); err == nil {
+		return img, nil
+	}
+	named, perr := reference.ParseDockerRef(ref)
+	if perr != nil {
+		return nil, perr
+	}
+	return r.client.GetImage(ctx, named.String())
 }
 
 func withContainerLabels(labels map[string]string) client.NewContainerOpts {

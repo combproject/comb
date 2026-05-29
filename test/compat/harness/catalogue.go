@@ -32,6 +32,7 @@ func Catalogue() []CatalogueEntry {
 		{Area: "containers", Operation: "GET /containers/json", Expected: StatusPass},
 		{Area: "containers", Operation: "GET /containers/{id}/json (not found)", Expected: StatusPass},
 		{Area: "containers", Operation: "lifecycle create/start/stop/rm", Expected: StatusPass, Note: "live mode"},
+		{Area: "containers", Operation: "create by short image ref", Expected: StatusPass, Note: "ref normalized (feature 003); live mode"},
 		{Area: "containers", Operation: "GET /containers/{id}/export", Expected: StatusFail, Note: "501"},
 		{Area: "containers", Operation: "GET /containers/{id}/attach/ws", Expected: StatusFail, Note: "501"},
 
