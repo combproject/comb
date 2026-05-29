@@ -142,6 +142,31 @@ comb service ls
 
 ---
 
+## Conformidade com a Docker Engine API
+
+A compatibilidade com a Docker Engine API v1.41 é **medida e validada** por uma
+suíte de conformidade automatizada (especificação em
+[`specs/001-docker-api-conformance`](specs/001-docker-api-conformance)):
+
+- **Tier 1 (gating):** testes de contrato por endpoint, determinísticos, em
+  `test/compat/`. Rodam com `go test` contra um servidor `httptest` (modo mock)
+  ou contra um `combd` real (modo live, via `COMB_TEST_SOCKET`/`DOCKER_HOST`).
+- **Tier 2 (nightly):** subconjunto de integração upstream + smoke de
+  `docker compose` em `test/conformance/` (tag de build `conformance`).
+
+```bash
+make conformance              # roda Tier 1 + gate de regressão, gera relatório
+make conformance-upstream     # roda Tier 2 contra um combd ao vivo
+```
+
+O relatório (`.conformance/report.md`) classifica cada comportamento como
+`pass`/`partial`/`fail`/`env`. O gate (`hack/conformancegate`) falha o CI se um
+comportamento antes `pass` regredir; lacunas conhecidas (roadmap) permanecem
+verdes via `test/conformance/baseline.json`. A documentação de compatibilidade é
+mantida em sincronia com os resultados medidos.
+
+---
+
 ## Estrutura do repositório
 
 ```

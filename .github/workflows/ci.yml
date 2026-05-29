@@ -1,0 +1,73 @@
+# comb — CI pipeline (Go stack)
+# Includes the Tier 1 Docker API conformance gate (specs/001-docker-api-conformance).
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  schedule:
+    # Nightly Tier 2 upstream/compose conformance subset (non-gating).
+    - cron: "0 3 * * *"
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  GO_VERSION: "1.26"
+
+jobs:
+  quality:
+    name: fmt / vet / build / test
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: ${{ env.GO_VERSION }}
+      - name: gofmt
+        run: test -z "$(gofmt -l .)" || { gofmt -l .; echo 'run gofmt'; exit 1; }
+      - name: go vet
+        run: go vet ./...
+      - name: build
+        run: go build ./...
+      - name: test
+        run: go test ./...
+
+  conformance:
+    name: Docker API conformance gate (Tier 1)
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: ${{ env.GO_VERSION }}
+      - name: Run conformance suite + regression gate
+        run: ./hack/conformance.sh "${{ runner.temp }}/conformance"
+      - name: Upload conformance report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: conformance-report
+          path: |
+            ${{ runner.temp }}/conformance/report.json
+            ${{ runner.temp }}/conformance/report.md
+
+  conformance-upstream:
+    name: Upstream conformance subset (Tier 2, nightly, non-gating)
+    if: github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: ${{ env.GO_VERSION }}
+      # A real combd + containerd would be provisioned here; absent that, the
+      # tagged tests skip cleanly (FR-012).
+      - name: Run Tier 2 subset
+        run: go test -tags conformance ./test/conformance/... || true

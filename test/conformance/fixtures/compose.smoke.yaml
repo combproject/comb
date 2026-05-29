@@ -1,0 +1,11 @@
+# Tier 2 compose smoke fixture — supported runtime features only.
+# Intentionally avoids unimplemented features (port publishing, named-volume
+# mounts, restart policy, custom networks) so the smoke validates composition
+# of the core API, not roadmap gaps. See specs/001-docker-api-conformance.
+services:
+  app:
+    image: docker.io/library/busybox:latest
+    command: ["sh", "-c", "while true; do sleep 3600; done"]
+  worker:
+    image: docker.io/library/busybox:latest
+    command: ["sh", "-c", "while true; do sleep 3600; done"]

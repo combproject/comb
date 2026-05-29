@@ -1,0 +1,31 @@
+{
+  "_comment": "Accepted per-behavior conformance status (regression gate input). A behavior whose baseline is 'pass' but is observed 'partial'/'fail' fails the gate. 'env' results are ignored. Improvements (fail/partial -> pass) are allowed and prompt a reviewed update. See specs/001-docker-api-conformance/data-model.md §5.",
+  "behaviors": {
+    "system.get_ping": "pass",
+    "system.get_version": "pass",
+    "system.get_info": "pass",
+    "system.get_events": "pass",
+    "system.get_system_df": "fail",
+    "version.versioned_eqeq_unversioned": "pass",
+    "version.api-version_header_advertised": "pass",
+    "errors.404_not-found_envelope": "pass",
+    "errors.501_not-implemented_envelope": "pass",
+    "containers.get_containers_json": "pass",
+    "containers.get_containers_id_json_not_found": "pass",
+    "containers.lifecycle_create_start_stop_rm": "env",
+    "containers.get_containers_id_export": "fail",
+    "containers.get_containers_id_attach_ws": "fail",
+    "containers.portbindings_applied": "fail",
+    "containers.restartpolicy_applied": "fail",
+    "containers.networkmode_applied": "fail",
+    "containers.named_volume_mount_applied": "fail",
+    "exec.post_exec_id_start_hijack_framing": "env",
+    "images.get_images_json": "pass",
+    "images.get_images_search": "fail",
+    "images.get_distribution_name_json": "fail",
+    "images.post_commit": "fail",
+    "build.post_build": "env",
+    "build.post_build_prune": "fail"
+  },
+  "quarantine": []
+}

@@ -1,0 +1,77 @@
+package harness
+
+import "github.com/combproject/comb/pkg/version"
+
+// apiVersion is the Docker Engine API version comb targets.
+const apiVersion = version.APIVersion
+
+// Catalogue returns the expected conformance status for every behavior the
+// suite covers, seeded from docs/COMPATIBILITY.md and
+// contracts/docker-api-conformance.yaml (research.md R5).
+//
+// The IDs here MUST match the ids passed to Recorder.Add by the tests, so
+// catalogue completeness can be asserted (see TestCatalogueCoversBehaviors).
+func Catalogue() []CatalogueEntry {
+	return []CatalogueEntry{
+		// System
+		{Area: "system", Operation: "GET /_ping", Expected: StatusPass},
+		{Area: "system", Operation: "GET /version", Expected: StatusPass},
+		{Area: "system", Operation: "GET /info", Expected: StatusPass},
+		{Area: "system", Operation: "GET /events", Expected: StatusPass},
+		{Area: "system", Operation: "GET /system/df", Expected: StatusFail, Note: "placeholders empty"},
+
+		// Version negotiation
+		{Area: "version", Operation: "versioned == unversioned", Expected: StatusPass},
+		{Area: "version", Operation: "Api-Version header advertised", Expected: StatusPass},
+
+		// Errors
+		{Area: "errors", Operation: "404 not-found envelope", Expected: StatusPass},
+		{Area: "errors", Operation: "501 not-implemented envelope", Expected: StatusPass},
+
+		// Containers
+		{Area: "containers", Operation: "GET /containers/json", Expected: StatusPass},
+		{Area: "containers", Operation: "GET /containers/{id}/json (not found)", Expected: StatusPass},
+		{Area: "containers", Operation: "lifecycle create/start/stop/rm", Expected: StatusPass, Note: "live mode"},
+		{Area: "containers", Operation: "GET /containers/{id}/export", Expected: StatusFail, Note: "501"},
+		{Area: "containers", Operation: "GET /containers/{id}/attach/ws", Expected: StatusFail, Note: "501"},
+
+		// Runtime options (accepted but not applied)
+		{Area: "containers", Operation: "PortBindings applied", Expected: StatusFail, Note: "parsed, not applied"},
+		{Area: "containers", Operation: "RestartPolicy applied", Expected: StatusFail, Note: "parsed, not applied"},
+		{Area: "containers", Operation: "NetworkMode applied", Expected: StatusFail, Note: "parsed, not applied"},
+		{Area: "containers", Operation: "named volume mount applied", Expected: StatusFail, Note: "only binds work"},
+
+		// Exec / attach
+		{Area: "exec", Operation: "POST /exec/{id}/start hijack framing", Expected: StatusPartial, Note: "no attach/ws"},
+
+		// Images
+		{Area: "images", Operation: "GET /images/json", Expected: StatusPass},
+		{Area: "images", Operation: "GET /images/search", Expected: StatusFail, Note: "empty results"},
+		{Area: "images", Operation: "GET /distribution/{name}/json", Expected: StatusFail, Note: "empty descriptor"},
+		{Area: "images", Operation: "POST /commit", Expected: StatusFail, Note: "fake digest"},
+
+		// Build
+		{Area: "build", Operation: "POST /build", Expected: StatusPass, Note: "BuildKit embedded; live mode"},
+		{Area: "build", Operation: "POST /build/prune", Expected: StatusFail, Note: "empty result"},
+
+		// Networks
+		{Area: "networks", Operation: "GET /networks", Expected: StatusPartial, Note: "in-memory"},
+		{Area: "networks", Operation: "POST /networks/{id}/connect", Expected: StatusFail, Note: "no-op"},
+
+		// Volumes
+		{Area: "volumes", Operation: "GET /volumes", Expected: StatusPartial, Note: "in-memory"},
+
+		// Compose (E2E)
+		{Area: "compose", Operation: "up/down supported features", Expected: StatusPass, Note: "live mode"},
+	}
+}
+
+// catalogueIndex maps behavior id -> expected status. The id convention is
+// "<area>.<slug>"; tests use Expected(id) to fetch their expected status.
+func catalogueIndex() map[string]CatalogueEntry {
+	idx := map[string]CatalogueEntry{}
+	for _, e := range Catalogue() {
+		idx[e.Area+"|"+e.Operation] = e
+	}
+	return idx
+}

@@ -3,7 +3,7 @@ BINARY  := combd
 CLI     := comb
 OUT     := bin
 
-.PHONY: all build build-daemon build-cli test lint clean tidy fmt
+.PHONY: all build build-daemon build-cli test lint clean tidy fmt conformance conformance-upstream
 
 all: build
 
@@ -22,6 +22,14 @@ test:
 
 test-integration:
 	$(GO) test -tags integration ./test/integration/...
+
+# Tier 1 Docker API conformance suite + regression gate (gating).
+conformance:
+	./hack/conformance.sh
+
+# Tier 2 upstream/compose conformance subset against a live combd (nightly).
+conformance-upstream:
+	$(GO) test -tags conformance ./test/conformance/...
 
 lint:
 	golangci-lint run ./...
