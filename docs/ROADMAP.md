@@ -68,9 +68,12 @@ nicho.
 - **attach/exec streaming completo**, incluindo `attach/ws` (hoje 501).
   - Arquivos: `internal/api/handlers/containers.go` (`AttachContainerWS`),
     `internal/runtime/logs.go` (`AttachContainer`), `pkg/streamio`, `pkg/hijack`.
-- **commit** real (snapshot → imagem).
-  - Arquivos: `internal/api/handlers/images.go` (`CommitContainer`), runtime.
-- **export** de container (`GET /containers/{id}/export`).
+- ~~**commit** real (snapshot → imagem).~~ ✅ feito (feature 005)
+  - Arquivos: `internal/api/handlers/images.go` (`CommitContainer`),
+    `internal/runtime/commit.go` (`CommitContainer`).
+- ~~**export** de container (`GET /containers/{id}/export`).~~ ✅ feito (feature 005)
+  - Arquivos: `internal/api/handlers/containers.go` (`ExportContainer`),
+    `internal/runtime/commit.go` (`ExportContainer`).
 - ~~**search** em registries e **distribution inspect** reais.~~ ✅ feito (feature 004).
 - ~~**system/df** com dados reais (uso de imagens/containers/volumes).~~ ✅ feito
   (`internal/api/handlers/system.go` → `computeSystemDF`).

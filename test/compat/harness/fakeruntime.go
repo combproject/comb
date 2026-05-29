@@ -76,6 +76,10 @@ func (fakeRuntime) SearchImages(context.Context, string, int) ([]runtime.ImageSe
 func (fakeRuntime) DistributionInspect(context.Context, string) (runtime.DistributionInfo, error) {
 	return runtime.DistributionInfo{}, errMock
 }
+func (fakeRuntime) CommitContainer(context.Context, string, string, string, string) (string, error) {
+	return "", errMock
+}
+func (fakeRuntime) ExportContainer(context.Context, string, io.Writer) error { return errMock }
 func (fakeRuntime) ListImages(context.Context, map[string][]string) ([]*runtime.ImageInfo, error) {
 	return []*runtime.ImageInfo{}, nil
 }

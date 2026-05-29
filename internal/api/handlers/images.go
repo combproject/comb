@@ -273,7 +273,27 @@ func (h *Handler) SaveImage(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) CommitContainer(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, http.StatusCreated, map[string]string{"Id": "sha256:0000"})
+	q := r.URL.Query()
+	container := q.Get("container")
+	if container == "" {
+		writeError(w, http.StatusBadRequest, fmt.Errorf("container is required"))
+		return
+	}
+	ref := q.Get("repo")
+	if ref != "" && q.Get("tag") != "" {
+		ref = ref + ":" + q.Get("tag")
+	}
+	id, err := h.rt.CommitContainer(r.Context(), container, ref, q.Get("comment"), q.Get("author"))
+	if err != nil {
+		if strings.Contains(err.Error(), "not found") {
+			writeError(w, http.StatusNotFound, err)
+		} else {
+			writeError(w, http.StatusInternalServerError, err)
+		}
+		return
+	}
+	h.bus.Publish(events.Event{Type: events.TypeImage, Action: events.ActionCommit, ID: id})
+	writeJSON(w, http.StatusCreated, map[string]string{"Id": id})
 }
 
 func (h *Handler) DistributionInspect(w http.ResponseWriter, r *http.Request) {

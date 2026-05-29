@@ -14,6 +14,7 @@ import (
 	"github.com/combproject/comb/pkg/hijack"
 	"github.com/combproject/comb/pkg/streamio"
 	"github.com/go-chi/chi/v5"
+	"go.uber.org/zap"
 )
 
 func (h *Handler) ListContainers(w http.ResponseWriter, r *http.Request) {
@@ -302,7 +303,15 @@ func (h *Handler) ContainerChanges(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) ExportContainer(w http.ResponseWriter, r *http.Request) {
-	writeError(w, http.StatusNotImplemented, fmt.Errorf("not implemented"))
+	id := chi.URLParam(r, "id")
+	w.Header().Set("Content-Type", "application/x-tar")
+	w.WriteHeader(http.StatusOK)
+	if err := h.rt.ExportContainer(r.Context(), id, w); err != nil {
+		// Headers are already sent; we can only log via the error being dropped.
+		h.log.Warn("container export failed", zap.String("id", id), zap.Error(err))
+		return
+	}
+	h.bus.Publish(events.Event{Type: events.TypeContainer, Action: events.ActionExport, ID: id})
 }
 
 func (h *Handler) ContainerStats(w http.ResponseWriter, r *http.Request) {

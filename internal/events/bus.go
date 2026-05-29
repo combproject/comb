@@ -29,6 +29,8 @@ const (
 	ActionPull    Action = "pull"
 	ActionTag     Action = "tag"
 	ActionDelete  Action = "delete"
+	ActionCommit  Action = "commit"
+	ActionExport  Action = "export"
 )
 
 type Event struct {

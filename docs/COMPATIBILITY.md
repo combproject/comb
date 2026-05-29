@@ -18,7 +18,7 @@ Legenda: ✅ implementado · 🟡 parcial · ⛔ stub/ausente
 | Domínio | Cobertura aprox. | Observação |
 |---|---|---|
 | Ciclo de vida de containers | ~85% | Falta aplicar restart policy, port bindings, network mode |
-| Imagens & registry | ~90% | Falta `commit` real |
+| Imagens & registry | ~95% | `commit` real (feature 005); falta poda de build |
 | Build | ~90% | BuildKit embarcado; falta `build prune` real |
 | Exec / attach / logs | ~70% | Sem attach WebSocket; attach por hijack limitado |
 | Stats / cp / inspect | ~90% | Sólido (cgroup v2) |
@@ -52,8 +52,8 @@ Legenda: ✅ implementado · 🟡 parcial · ⛔ stub/ausente
 | attach via WebSocket | ⛔ | `AttachContainerWS` → 501 |
 | `docker cp` (archive) | ✅ | via `/proc/<pid>/root` |
 | top (`docker top`) | 🟡 | stub: retorna apenas o PID do init |
-| commit | ⛔ | retorna `sha256:0000...` falso |
-| export | ⛔ | → 501 |
+| commit | ✅ | diff de snapshot → nova layer + manifesto (feature 005) |
+| export | ✅ | tar do rootfs via temp mount (feature 005) |
 | changes | 🟡 | |
 | **port publishing (`-p`)** | ⛔ | parseado, **não aplicado** |
 | **restart policy (`--restart`)** | ⛔ | parseado, **não aplicado** |
@@ -148,7 +148,7 @@ Em ordem de impacto para paridade prática no dia a dia:
    *estado* de volumes/redes entre reinícios do daemon.
 3. **Restart policy** e **network mode** aplicados na criação.
 4. **attach/exec com streaming completo** (incl. WebSocket).
-5. `commit`, `export`, `build prune`.
+5. `build prune` (poda do cache de build).
 6. **Autenticação + TLS** para expor a API com segurança.
 
 ## O que falta para "100% Swarm" (cluster)

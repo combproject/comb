@@ -14,7 +14,7 @@
     "containers.get_containers_id_json_not_found": "pass",
     "containers.lifecycle_create_start_stop_rm": "env",
     "containers.create_by_short_image_ref": "pass",
-    "containers.get_containers_id_export": "fail",
+    "containers.get_containers_id_export": "pass",
     "containers.get_containers_id_attach_ws": "fail",
     "containers.portbindings_applied": "fail",
     "containers.restartpolicy_applied": "fail",
@@ -25,7 +25,7 @@
     "images.post_images_create_pull": "pass",
     "images.get_images_search": "pass",
     "images.get_distribution_name_json": "pass",
-    "images.post_commit": "fail",
+    "images.post_commit": "pass",
     "build.post_build": "env",
     "build.post_build_prune": "fail"
   },

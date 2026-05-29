@@ -37,7 +37,7 @@ Legenda: ✅ funcional · 🟡 parcial · ⛔ stub/501. Detalhes de cada lacuna 
 | GET | `/containers/{id}/top` | `TopContainer` | 🟡 |
 | GET | `/containers/{id}/logs` | `ContainerLogs` | 🟡 |
 | GET | `/containers/{id}/changes` | `ContainerChanges` | 🟡 |
-| GET | `/containers/{id}/export` | `ExportContainer` | ⛔ |
+| GET | `/containers/{id}/export` | `ExportContainer` | ✅ |
 | GET | `/containers/{id}/stats` | `ContainerStats` | ✅ |
 | POST | `/containers/{id}/resize` | `ResizeContainerTTY` | ✅ |
 | POST | `/containers/{id}/start` | `StartContainer` | ✅ |
@@ -86,7 +86,7 @@ Legenda: ✅ funcional · 🟡 parcial · ⛔ stub/501. Detalhes de cada lacuna 
 | POST | `/images/{name}/tag` | `TagImage` | ✅ |
 | DELETE | `/images/{name}/` | `RemoveImage` | ✅ |
 | GET | `/images/{name}/get` | `SaveImage` | ✅ |
-| POST | `/commit` | `CommitContainer` | ⛔ |
+| POST | `/commit` | `CommitContainer` | ✅ |
 | GET | `/distribution/{name}/json` | `DistributionInspect` | ⛔ |
 
 ## Networks

@@ -21,8 +21,6 @@ func TestCompatibilityDocReconciles(t *testing.T) {
 	// NOT be documented as a clean ✅.
 	knownGaps := []string{
 		"attach via WebSocket",
-		"commit",
-		"export",
 		"port publishing",
 		"restart policy",
 		"network mode",

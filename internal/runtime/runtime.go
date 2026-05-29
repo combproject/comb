@@ -255,6 +255,8 @@ type Runtime interface {
 	PruneImages(ctx context.Context, filters map[string][]string) ([]string, uint64, error)
 	SearchImages(ctx context.Context, term string, limit int) ([]ImageSearchResult, error)
 	DistributionInspect(ctx context.Context, ref string) (DistributionInfo, error)
+	CommitContainer(ctx context.Context, containerID, ref, comment, author string) (string, error)
+	ExportContainer(ctx context.Context, id string, w io.Writer) error
 
 	// Archive (docker cp)
 	CopyFromContainer(ctx context.Context, id, path string) (io.ReadCloser, ContainerPathStat, error)

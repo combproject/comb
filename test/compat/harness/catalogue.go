@@ -33,7 +33,7 @@ func Catalogue() []CatalogueEntry {
 		{Area: "containers", Operation: "GET /containers/{id}/json (not found)", Expected: StatusPass},
 		{Area: "containers", Operation: "lifecycle create/start/stop/rm", Expected: StatusPass, Note: "live mode"},
 		{Area: "containers", Operation: "create by short image ref", Expected: StatusPass, Note: "ref normalized (feature 003); live mode"},
-		{Area: "containers", Operation: "GET /containers/{id}/export", Expected: StatusFail, Note: "501"},
+		{Area: "containers", Operation: "GET /containers/{id}/export", Expected: StatusPass, Note: "rootfs tar via temp mount (feature 005); live mode"},
 		{Area: "containers", Operation: "GET /containers/{id}/attach/ws", Expected: StatusFail, Note: "501"},
 
 		// Runtime options (accepted but not applied)
@@ -50,7 +50,7 @@ func Catalogue() []CatalogueEntry {
 		{Area: "images", Operation: "POST /images/create (pull)", Expected: StatusPass, Note: "ref normalized; live mode"},
 		{Area: "images", Operation: "GET /images/search", Expected: StatusPass, Note: "Docker Hub search (feature 004); live mode"},
 		{Area: "images", Operation: "GET /distribution/{name}/json", Expected: StatusPass, Note: "real descriptor via resolver (feature 004); live mode"},
-		{Area: "images", Operation: "POST /commit", Expected: StatusFail, Note: "fake digest"},
+		{Area: "images", Operation: "POST /commit", Expected: StatusPass, Note: "diff layer + manifest (feature 005); live mode"},
 
 		// Build
 		{Area: "build", Operation: "POST /build", Expected: StatusPass, Note: "BuildKit embedded; live mode"},
